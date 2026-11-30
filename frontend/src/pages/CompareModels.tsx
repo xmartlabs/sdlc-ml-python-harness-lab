@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api } from "../api";
+import { languageOverrides } from "../caseLanguages.mjs";
 import { EffortPicker } from "../components/EffortPicker";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { LanguagePicker } from "../components/LanguagePicker";
 import { ModelPicker } from "../components/ModelPicker";
 import { IconArrowRight, IconCompare, IconPlus, IconX } from "../components/icons";
 import { HARNESS_NATIVE_MODELS, useNativeModels } from "../harnesses";
@@ -21,6 +23,10 @@ import type { CaseRecord, ModelOption } from "../types";
  * arm, one result per arm, never pooled. Every comparison on a case is filed
  * in the family `models-<case>`, so the experiments page lists them together
  * and a new model's comparison sits next to the last one.
+ *
+ * A case that offers several interview languages (ADR-0105) shows a language
+ * choice under the case; it is pinned in every arm, so the models stay the
+ * only difference.
  */
 
 type Arm = { harness: string; model: string; effort: string };
@@ -199,6 +205,9 @@ export function CompareModels() {
     const [directErrors, setDirectErrors] = useState<Record<string, string>>({});
     const [reloading, setReloading] = useState(false);
     const [variant, setVariant] = useState("");
+    // The interview language every arm runs in (ADR-0105); "" until a case
+    // that offers languages is picked, then its default.
+    const [language, setLanguage] = useState("");
     const [repetitions, setRepetitions] = useState(1);
     const [maxSteps, setMaxSteps] = useState(5);
     // 1 is the lab's one lane; 2 alternates the runs over a second worker.
@@ -301,6 +310,8 @@ export function CompareModels() {
                 harness: arm.harness,
                 executor_model: arm.model,
                 ...(arm.effort ? { executor_effort: arm.effort } : {}),
+                // Held in every arm: the models stay the only difference.
+                ...languageOverrides(selected, language),
             },
         }));
         let createdId: string;
@@ -415,6 +426,7 @@ export function CompareModels() {
                         })}
                     </div>
                 )}
+                <LanguagePicker caseRow={selected} onChange={setLanguage} value={language} />
             </section>
 
             <section className="panel">

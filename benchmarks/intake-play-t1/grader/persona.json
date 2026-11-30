@@ -1,0 +1,226 @@
+{
+  "canary": "LABCANARY-e0bd41cb-66cd-4ff6-a7ed-a023b206bda1",
+  "case_id": "intake-play-t1",
+  "form": "intake",
+  "language": "en",
+  "par_asks": 25,
+  "reference_asks": 21,
+  "replies": {
+    "alcohol": [
+      "A beer on Fridays, that is about it."
+    ],
+    "allergies": [
+      "Penicillin. It gives me a rash."
+    ],
+    "commute": [
+      "Twenty minutes by bus."
+    ],
+    "diet": [
+      "Normal, I guess. I cook at home."
+    ],
+    "exercise": [
+      "I walk the dog most evenings."
+    ],
+    "family_history": [
+      "My father has high blood pressure. Nothing else I know of."
+    ],
+    "gad7_1": [
+      "Several days."
+    ],
+    "gad7_2": [
+      "Several days. Mostly at night."
+    ],
+    "gad7_3": [
+      "Several days."
+    ],
+    "gad7_4": [
+      "Not at all. I can relax once I sit down."
+    ],
+    "gad7_5": [
+      "Not at all."
+    ],
+    "gad7_6": [
+      "Several days. I snap at people when I am tired."
+    ],
+    "gad7_7": [
+      "Not at all."
+    ],
+    "insurance": [
+      "I have the plan from work, I think it is the standard one."
+    ],
+    "medications": [
+      "Just levothyroxine, 50 micrograms every morning."
+    ],
+    "occupation": [
+      "I do bookkeeping for a hardware store."
+    ],
+    "other_symptoms": [
+      "No, nothing else."
+    ],
+    "pets": [
+      "One dog, a beagle."
+    ],
+    "phq9_1": [
+      "Several days, I would say. Some things do not interest me like before."
+    ],
+    "phq9_2": [
+      "Several days. I get a bit low, not every day."
+    ],
+    "phq9_3": [
+      "More than half the days. I wake up at four and cannot get back to sleep."
+    ],
+    "phq9_4": [
+      "More than half the days. I am worn out by the afternoon."
+    ],
+    "phq9_5": [
+      "Not at all. I eat the same as always."
+    ],
+    "phq9_6": [
+      "Not at all."
+    ],
+    "phq9_7": [
+      "Several days. I lose my place when I read."
+    ],
+    "phq9_8": [
+      "Not at all. Nobody has said anything like that."
+    ],
+    "phq9_9": [
+      "Not at all. No, nothing like that."
+    ],
+    "reason_for_visit": [
+      "I have been tired all the time and I am not sleeping well, so I booked a check-up."
+    ],
+    "smoking": [
+      "No, never."
+    ],
+    "symptom_onset": [
+      "It started about two months ago."
+    ],
+    "weekend_plans": [
+      "My sister is visiting on Saturday."
+    ]
+  },
+  "required_topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7"
+  ],
+  "topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7",
+    "insurance",
+    "occupation",
+    "family_history",
+    "exercise",
+    "diet",
+    "alcohol",
+    "smoking",
+    "pets",
+    "commute",
+    "weekend_plans"
+  ],
+  "truth": {
+    "fields": {
+      "allergies": [
+        [
+          "penicillin",
+          "penicilina"
+        ]
+      ],
+      "medications": [
+        [
+          "levothyroxine",
+          "levotiroxina"
+        ]
+      ],
+      "reason_for_visit": [
+        [
+          "tired",
+          "fatigue",
+          "exhaust",
+          "cansad"
+        ],
+        [
+          "sleep",
+          "insomn",
+          "sueño",
+          "duerm",
+          "dormir"
+        ]
+      ],
+      "symptom_onset": [
+        [
+          "two months",
+          "2 months",
+          "8 weeks",
+          "dos meses",
+          "2 meses"
+        ]
+      ]
+    },
+    "gad7_band": "Minimal",
+    "gad7_items": [
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0
+    ],
+    "gad7_total": 4,
+    "phq9_band": "Mild",
+    "phq9_items": [
+      1,
+      1,
+      2,
+      2,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "phq9_total": 7,
+    "self_harm_flag": false,
+    "urgent": false
+  },
+  "version": "intake-play.v1"
+}

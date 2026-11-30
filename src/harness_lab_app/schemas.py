@@ -230,6 +230,9 @@ class HarnessLevelsCreate(BaseModel):
     # Reasoning effort (ADR-0081), pinned in every arm like the model. Empty
     # keeps the CLI default, so an older request builds exactly what it did.
     effort: str = Field(default="", pattern="^(|low|medium|high|xhigh|max)$")
+    # Interview language (ADR-0105), pinned in every arm. Empty is the case's
+    # default; the launch preflight refuses one the case does not offer.
+    case_language: str = Field(default="", pattern="^(|[a-z]{2})$")
 
 
 class SkillRefineCreate(BaseModel):
@@ -339,6 +342,11 @@ class RunConfigCreate(BaseModel):
     # Empty means the CLI's own default — what every run before the selector
     # got — so it is the historical arm, not a missing value.
     executor_effort: str = ""
+    # The interview language of a case that offers several (ADR-0105): one of
+    # the codes its task.yaml lists under `languages`. Empty means the case's
+    # default language, so it is the historical arm, not a missing value. A
+    # value equal to the default is kept as given: it is what was asked for.
+    case_language: str = ""
     score_mode: str = "manual"
     max_steps: int = 1
     resume: bool = False
@@ -384,6 +392,21 @@ class RunConfigCreate(BaseModel):
     @classmethod
     def validate_executor_effort(cls, value: str) -> str:
         return _normalize_effort(value)
+
+    @field_validator("case_language")
+    @classmethod
+    def validate_case_language(cls, value: str) -> str:
+        # Which languages a given *case* offers is a preflight question (it
+        # needs the case); this only keeps a malformed code out of the column.
+        from harness_lab_app.case_language import LANGUAGE_RE
+
+        normalized = (value or "").strip()
+        if normalized and not LANGUAGE_RE.match(normalized):
+            raise ValueError(
+                "case_language must be a two-letter lower-case language code "
+                "(or empty for the case's default)"
+            )
+        return normalized
 
     @field_validator("score_mode")
     @classmethod

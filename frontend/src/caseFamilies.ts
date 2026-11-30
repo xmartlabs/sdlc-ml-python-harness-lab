@@ -1,4 +1,5 @@
 import type { CaseRecord } from "./types";
+import { isHealthtech } from "./healthtech.mjs";
 
 /**
  * The family a case belongs to, for browsing (ADR-0090).
@@ -15,6 +16,7 @@ import type { CaseRecord } from "./types";
  */
 export type CaseFamily =
   | "swe_bench"
+  | "healthtech"
   | "game_3d"
   | "security"
   | "web"
@@ -23,6 +25,7 @@ export type CaseFamily =
 
 export const CASE_FAMILIES: readonly CaseFamily[] = [
   "swe_bench",
+  "healthtech",
   "game_3d",
   "security",
   "web",
@@ -37,6 +40,9 @@ export function caseFamily(item: CaseRecord): CaseFamily {
   const tags = new Set(item.tags ?? []);
   if (item.type === "swe_bench_instance" || item.type === "swe_pro_instance") {
     return "swe_bench";
+  }
+  if (isHealthtech(item)) {
+    return "healthtech";
   }
   if (tags.has("3d") || tags.has("godot")) {
     return "game_3d";

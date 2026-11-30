@@ -35,6 +35,10 @@ const MESSAGES = defineMessages<{
         body: "Real issues from open-source projects. Lite and Verified import by instance id; Pro brings long tasks with one image per instance.",
         command: "make swebench-selftest INSTANCE=pallets__flask-4992"
       },
+      healthtech: {
+        title: "Healthtech",
+        body: "One domain, three questions: build clinic logic, play a patient intake, and judged clinical writing. Patients are synthetic."
+      },
       game_3d: {
         title: "3D games",
         body: "For frontier models. Godot engine, its own image, graded in phases by driving the engine. A finished run can be played in the Play tab.",
@@ -75,6 +79,10 @@ const MESSAGES = defineMessages<{
         title: "Tradicionales: SWE-bench",
         body: "Issues reales de proyectos open source. Lite y Verified se importan por ID; Pro trae tareas largas con una imagen por instancia.",
         command: "make swebench-selftest INSTANCE=pallets__flask-4992"
+      },
+      healthtech: {
+        title: "Healthtech",
+        body: "Un dominio, tres preguntas: construir lógica de clínica, hacer un intake con un paciente, y redacción clínica con juez. Los pacientes son sintéticos."
       },
       game_3d: {
         title: "Juegos 3D",

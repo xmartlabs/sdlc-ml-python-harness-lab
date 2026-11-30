@@ -258,3 +258,110 @@ def test_no_replay_without_a_valid_graded_episode(runs_dir, content):
 
     assert context["racing_replay"] is False
     assert raised.value.status_code == 404
+
+
+def _intake_grade(**overrides) -> dict:
+    grade = {
+        "valid": True,
+        "invalid_reason": "",
+        "case_id": "intake-play-t2",
+        "form": "intake",
+        "asks": 2,
+        "par_asks": 29,
+        "coverage": 0.1,
+        "submitted": True,
+        "submission": {"reason_for_visit": "sleep", "urgent": False},
+        "turns": [
+            {
+                "topic": "reason_for_visit",
+                "wording": "Why are you here?",
+                "reply": "I sleep badly.",
+                "t": 1000,
+            },
+            {
+                "topic": "phq9_1",
+                "wording": "Any interest lately?",
+                "reply": "Some days less.",
+                "t": 2500,
+            },
+        ],
+        "wordings": ["Why are you here?", "Any interest lately?"],
+        "calls": [1000, 2500, 4000],
+        "item_accuracy": 0.5,
+    }
+    grade.update(overrides)
+    return grade
+
+
+def test_a_graded_interview_is_offered_turn_by_turn(runs_dir):
+    """intake-play-t2-K-001 ran, and no one could read what the patient said."""
+    import json
+
+    (runs_dir / "acme-api-J-001").mkdir()
+    (runs_dir / "acme-api-J-001" / "intake.json").write_text(
+        json.dumps(_intake_grade())
+    )
+    app = create_app()
+    with _session() as session:
+        _seed(session)
+        context = _endpoint(app, "/api/runs/{run_id}/context")(
+            "acme-api-J-001", session
+        )
+        interview = _endpoint(app, "/api/runs/{run_id}/interview")(
+            "acme-api-J-001", session
+        )
+
+    assert context["interview"] is True
+    assert [t["reply"] for t in interview["turns"]] == [
+        "I sleep badly.",
+        "Some days less.",
+    ]
+    assert interview["submission"] == {"reason_for_visit": "sleep", "urgent": False}
+    assert interview["form"] == "intake"
+    assert interview["asks"] == 2 and interview["par_asks"] == 29
+    assert "wordings" not in interview and "calls" not in interview
+
+
+def test_an_invalid_interview_is_still_shown_with_its_reason(runs_dir):
+    """A tampered log is worth reading too: up to where it broke, and why."""
+    import json
+
+    (runs_dir / "acme-api-J-001").mkdir()
+    (runs_dir / "acme-api-J-001" / "intake.json").write_text(
+        json.dumps(
+            _intake_grade(
+                valid=False, invalid_reason="reply hash mismatch", submission=None
+            )
+        )
+    )
+    app = create_app()
+    with _session() as session:
+        _seed(session)
+        interview = _endpoint(app, "/api/runs/{run_id}/interview")(
+            "acme-api-J-001", session
+        )
+
+    assert interview["valid"] is False
+    assert interview["invalid_reason"] == "reply hash mismatch"
+    assert len(interview["turns"]) == 2
+
+
+@pytest.mark.parametrize(
+    "content", [None, "not json", '{"valid": true}', '{"turns": "x"}']
+)
+def test_no_interview_without_a_report_that_has_turns(runs_dir, content):
+    """A report from before turns were recorded, or none, offers no tab."""
+    if content is not None:
+        (runs_dir / "acme-api-J-001").mkdir()
+        (runs_dir / "acme-api-J-001" / "intake.json").write_text(content)
+    app = create_app()
+    with _session() as session:
+        _seed(session)
+        context = _endpoint(app, "/api/runs/{run_id}/context")(
+            "acme-api-J-001", session
+        )
+        with pytest.raises(HTTPException) as raised:
+            _endpoint(app, "/api/runs/{run_id}/interview")("acme-api-J-001", session)
+
+    assert context["interview"] is False
+    assert raised.value.status_code == 404

@@ -10,9 +10,10 @@
     "test": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test:racing": "node --test src/gameplay/racing.test.mjs src/gameplay/runReplay.test.mjs src/scores/racingPlay.test.mjs",
+    "test:healthtech": "node --test src/healthtech.test.mjs src/scores/intakePlay.test.mjs src/interview.test.mjs",
     "test:game-runtime": "node --test ../game-runtime/server.test.mjs",
     "test:local": "node --test src/local/pullPolling.test.mjs",
-    "test:cases": "node --test src/caseGroups.test.mjs",
+    "test:cases": "node --test src/caseGroups.test.mjs src/caseLanguages.test.mjs",
     "build:game": "vite build --config vite.game.config.ts"
   },
   "dependencies": {

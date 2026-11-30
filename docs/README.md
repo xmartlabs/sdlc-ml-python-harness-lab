@@ -73,6 +73,7 @@ Kept for when a journey sends you there.
 | Per-step reward and pruning the harness (RL-inspired) | [Per-step reward](guide-step-reward.md) |
 | Continuing a run | [Run continuation](guide-run-continuation.md) |
 | SWE-bench | [Curated set](swebench-curated-set.md) |
+| Healthtech cases (Build, Play, Judge) | [Healthtech cases](healthtech-cases.md) |
 | Run traces | [Langfuse](guide-langfuse-observability.md) |
 | What the lab does not do | [Known limitations](known-limitations.md), [SECURITY.md](../SECURITY.md) |
 | Why it is built this way | [Architecture decisions](adr/README.md) |

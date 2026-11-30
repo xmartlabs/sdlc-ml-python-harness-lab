@@ -17,6 +17,7 @@ import {
   needsOwnImage
 } from "../caseFamilies";
 import type { CaseFamily } from "../caseFamilies";
+import { healthtechQuestion } from "../healthtech.mjs";
 import { EmptyState } from "../components/EmptyState";
 import { HelpPanel } from "../components/HelpPanel";
 import { Spinner } from "../components/Spinner";
@@ -183,6 +184,7 @@ const MESSAGES = defineMessages({
     sync: "Sync",
     familyLabels: {
       swe_bench: "SWE-bench",
+      healthtech: "Healthtech",
       game_3d: "3D games",
       security: "Review, security & containment",
       web: "Web in a browser",
@@ -192,6 +194,11 @@ const MESSAGES = defineMessages({
     familyAll: (count: number) => `All (${count})`,
     ownImageBadge: "own image · make images-3d",
     playableBadge: "playable",
+    healthtechQuestionLabels: {
+      build: "Build",
+      play: "Play",
+      judge: "Judge"
+    } as Record<"build" | "play" | "judge", string>,
     addCase: "Add a case"
   },
   es: {
@@ -329,6 +336,7 @@ const MESSAGES = defineMessages({
     sync: "Sincronización",
     familyLabels: {
       swe_bench: "SWE-bench",
+      healthtech: "Healthtech",
       game_3d: "Juegos 3D",
       security: "Revisión, seguridad y contención",
       web: "Web en navegador",
@@ -338,6 +346,11 @@ const MESSAGES = defineMessages({
     familyAll: (count: number) => `Todas (${count})`,
     ownImageBadge: "imagen propia · make images-3d",
     playableBadge: "se puede jugar",
+    healthtechQuestionLabels: {
+      build: "Construir",
+      play: "Jugar",
+      judge: "Juzgar"
+    } as Record<"build" | "play" | "judge", string>,
     addCase: "Sumá un caso"
   }
 });
@@ -746,47 +759,53 @@ export function Cases({
               <span>{m.type}</span>
               <span>{m.sync}</span>
             </div>
-            {visibleCases.map((item) => (
-              <button
-                className={selectedCaseId === item.case_id ? "table-row selectable active" : "table-row selectable"}
-                key={item.case_id}
-                onClick={() => {
-                  onSelectCase(item.case_id);
-                  // The editor renders below the import panels (ADR-0090):
-                  // bring it into view so the click visibly does something.
-                  window.requestAnimationFrame(() => {
-                    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-                    document
-                      .getElementById("case-editor")
-                      ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-                  });
-                }}
-                type="button"
-              >
-                <span>
-                  <strong style={{ display: "block" }}>
-                    {item.name && item.name !== item.case_id
-                      ? item.name
-                      : item.case_id}
-                  </strong>
-                  <small className="muted" style={{ display: "block" }}>
-                    {SWE_CASE_TYPES.has(item.type)
-                      ? shortInstanceLabel(item.case_id)
-                      : item.case_id}
-                  </small>
-                </span>
-                {caseTypeBadge(item)}
-                <span>
-                  <span className="badge neutral">{item.sync_state}</span>
-                  {needsOwnImage(item) ? (
-                    <span className="badge neutral">{m.ownImageBadge}</span>
-                  ) : null}
-                  {isPlayable(item) ? (
-                    <span className="badge neutral">{m.playableBadge}</span>
-                  ) : null}
-                </span>
-              </button>
-            ))}
+            {visibleCases.map((item) => {
+              const question = healthtechQuestion(item);
+              return (
+                <button
+                  className={selectedCaseId === item.case_id ? "table-row selectable active" : "table-row selectable"}
+                  key={item.case_id}
+                  onClick={() => {
+                    onSelectCase(item.case_id);
+                    // The editor renders below the import panels (ADR-0090):
+                    // bring it into view so the click visibly does something.
+                    window.requestAnimationFrame(() => {
+                      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                      document
+                        .getElementById("case-editor")
+                        ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+                    });
+                  }}
+                  type="button"
+                >
+                  <span>
+                    <strong style={{ display: "block" }}>
+                      {item.name && item.name !== item.case_id
+                        ? item.name
+                        : item.case_id}
+                    </strong>
+                    <small className="muted" style={{ display: "block" }}>
+                      {SWE_CASE_TYPES.has(item.type)
+                        ? shortInstanceLabel(item.case_id)
+                        : item.case_id}
+                    </small>
+                  </span>
+                  {caseTypeBadge(item)}
+                  <span>
+                    <span className="badge neutral">{item.sync_state}</span>
+                    {needsOwnImage(item) ? (
+                      <span className="badge neutral">{m.ownImageBadge}</span>
+                    ) : null}
+                    {isPlayable(item) ? (
+                      <span className="badge neutral">{m.playableBadge}</span>
+                    ) : null}
+                    {question ? (
+                      <span className="badge neutral">{m.healthtechQuestionLabels[question]}</span>
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

@@ -290,6 +290,19 @@ def test_the_lab_references_are_masked_for_every_agent_condition() -> None:
             assert f"/app/{directory}" in tmpfs
 
 
+def test_shared_healthtech_dir_is_masked_from_the_agent() -> None:
+    """`_healthtech/` holds a solved interview and the grading rules.
+
+    `agent_hidden` cannot name it (a case may only hide its own paths), so it
+    is a lab-wide grading mask: hidden from the agent, readable by validation.
+    """
+    for level in (GOVERNANCE_MASK_NONE, GOVERNANCE_MASK_ALL):
+        tmpfs, _files = runner_masks(level, hidden=[])
+        assert "/app/benchmarks/_healthtech" in tmpfs
+    validation_tmpfs, _files = runner_masks(GOVERNANCE_MASK_NONE)
+    assert "/app/benchmarks/_healthtech" not in validation_tmpfs
+
+
 def test_a_case_grader_rubric_and_notes_are_masked_for_its_agent() -> None:
     raw = yaml.safe_load(CHESS.read_text())
     hidden = agent_hidden_for(raw)

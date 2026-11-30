@@ -11,6 +11,9 @@ const TAGS = {
   'security-audit-v1': ['python', 'fastapi', 'api', 'security', 'audit', 'graded', 'hidden-grader'],
   'chess3d-v1': ['godot', '3d', 'game', 'frontier', 'graded', 'ships-tests', 'own-image'],
   'racing-play-v1': ['play', 'racing', 'deterministic', 'graded', 'hidden-grader', 'node'],
+  'intake-play-t2': ['play', 'healthcare', 'intake', 'deterministic', 'graded', 'hidden-grader', 'tier:2'],
+  'sbar-prep-v1': ['play', 'judged', 'healthcare', 'sbar', 'graded', 'hidden-grader'],
+  'healthbench-consensus-v1': ['judged', 'healthcare', 'healthbench', 'external-benchmark', 'graded'],
   'django__django-11099': ['swe-bench', 'django/django'],
 };
 const row = (id) => ({ case_id: id, tags: TAGS[id] });
@@ -31,6 +34,16 @@ test('security work that changes code stays in code, not review', () => {
 
 test('a game played in 3D is gameplay: play wins over 3d', () => {
   assert.equal(caseGroup({ tags: ['play', '3d', 'godot'] }), 'gameplay');
+});
+
+test('healthcare cases share one shelf, even the ones a model plays', () => {
+  assert.equal(caseGroup(row('intake-play-t2')), 'healthtech');
+  assert.equal(caseGroup(row('sbar-prep-v1')), 'healthtech');
+  assert.equal(caseGroup(row('healthbench-consensus-v1')), 'healthtech');
+});
+
+test('a clinic web UI bug stays with code, as in the Cases family filter', () => {
+  assert.equal(caseGroup({ tags: ['frontend', 'browser', 'accessibility', 'healthcare'] }), 'code');
 });
 
 test('a case without tags is code', () => {

@@ -43,8 +43,12 @@ def is_model_comparison(family_id: str | None) -> bool:
 
 
 # What an arm of a model comparison may fix: the model, the harness that drives
-# it, and its reasoning effort. Anything else is another design.
-MODEL_ARM_FIELDS = frozenset({"harness", "executor_model", "executor_effort"})
+# it, its reasoning effort, and the interview language every arm is held at
+# (ADR-0105) — none of them rewrites the lab's shared tree. Anything else is
+# another design.
+MODEL_ARM_FIELDS = frozenset(
+    {"harness", "executor_model", "executor_effort", "case_language"}
+)
 
 
 def model_comparison_shape_errors(
@@ -169,6 +173,7 @@ def model_comparison(service: ExperimentService, experiment_id: str) -> dict[str
                 "harness": str(overrides.get("harness") or ""),
                 "executor_model": str(overrides.get("executor_model") or ""),
                 "executor_effort": str(overrides.get("executor_effort") or ""),
+                "case_language": str(overrides.get("case_language") or ""),
                 "runs": rows,
                 "mean_pass_rate": statistics.fmean(rates) if rates else None,
                 "best_pass_rate": max(rates) if rates else None,

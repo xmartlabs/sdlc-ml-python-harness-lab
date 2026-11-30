@@ -1,0 +1,4 @@
+# Written by `make healthbench-fetch`. HealthBench text is never committed:
+# this repository is public and every record carries a canary. Seeding copies
+# files, not a git checkout, so the agent's workspace still gets prompts.json.
+prompts.json

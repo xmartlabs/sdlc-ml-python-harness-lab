@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { defineMessages, useMessages } from "../i18n";
 import type { ModelComparison, ModelComparisonRun } from "../types";
+import { languageLabel } from "../caseLanguages.mjs";
 
 /**
  * Models compared on one case: checks passed per run, phase by phase, with
@@ -128,6 +129,7 @@ export function ModelComparisonPanel({ experimentId }: { experimentId: string })
                                 <div className="muted small mono">
                                     {arm.harness}
                                     {arm.executor_effort ? ` · ${arm.executor_effort}` : ""}
+                                    {arm.case_language ? ` · ${languageLabel(arm.case_language)}` : ""}
                                 </div>
                                 {arm.mean_pass_rate !== null ? (
                                     <div className="small">

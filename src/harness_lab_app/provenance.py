@@ -283,6 +283,7 @@ def compute_condition_hash(
     skills_invoke: tuple[str, ...] = (),
     executor_effort: str = "",
     harness: str = "",
+    case_language: str = "",
 ) -> str:
     """Deterministic id of the experimental arm (excludes provenance-only fields).
 
@@ -319,6 +320,11 @@ def compute_condition_hash(
         # The same model at another effort level is another arm (ADR-0081).
         # Non-empty-only: "" is the CLI default every historical run used.
         identity["executor_effort"] = executor_effort
+    if case_language:
+        # The interview language (ADR-0105): the same case in another language
+        # is another measurement. Non-empty-only: a case with one language
+        # has none, and neither did any historical run.
+        identity["case_language"] = case_language
     if gateway_overlay_hash:
         identity["gateway_overlay"] = gateway_overlay_hash
     if harness in _HASHED_HARNESSES:
@@ -363,6 +369,7 @@ def build_condition(
     harness_projection: dict[str, Any] | None = None,
     skills_invoke: tuple[str, ...] = (),
     executor_effort: str = "",
+    case_language: str = "",
 ) -> dict[str, Any]:
     """Assemble the full, hashable trial condition manifest.
 
@@ -397,6 +404,7 @@ def build_condition(
             skills_invoke=skills_invoke,
             executor_effort=executor_effort,
             harness=str(run.get("harness") or ""),
+            case_language=case_language,
         ),
         # The effort *requested* (ADR-0081). The CLI's stream does not report
         # the level it applied, so this is what was asked, recorded as such.
@@ -455,6 +463,7 @@ def enrich_metadata(
     harness_projection: dict[str, Any] | None = None,
     skills_invoke: tuple[str, ...] = (),
     executor_effort: str = "",
+    case_language: str = "",
 ) -> dict[str, Any]:
     """Add the condition manifest to a metadata dict; never raises."""
     with contextlib.suppress(Exception):
@@ -477,6 +486,7 @@ def enrich_metadata(
                 harness_projection=harness_projection,
                 skills_invoke=skills_invoke,
                 executor_effort=executor_effort,
+                case_language=case_language,
             )
         )
     return meta

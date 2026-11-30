@@ -94,6 +94,12 @@ data/checkouts/
 # `swebench_official.json` predates this rule and stays tracked.
 data/reference/*
 !data/reference/swebench_official.json
+# HealthBench prompts (`make healthbench-fetch`): never committed, the dataset
+# carries a canary and this repository is public.
+benchmarks/healthbench-consensus-v1/starter/prompts.json
+# Built-agent episodes (`make healthtech-agent-episode`): local results, one
+# directory per episode, recorded by hand in docs/healthtech-cases.md.
+data/agent-episodes/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/

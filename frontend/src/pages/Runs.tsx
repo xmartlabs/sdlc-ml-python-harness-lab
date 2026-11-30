@@ -7,6 +7,8 @@ import { caseOptionLabel } from "../caseLabels";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpPanel } from "../components/HelpPanel";
 import { EffortPicker } from "../components/EffortPicker";
+import { LanguagePicker } from "../components/LanguagePicker";
+import { languageOverrides } from "../caseLanguages.mjs";
 import { ModelPicker } from "../components/ModelPicker";
 import { defineMessages, useMessages } from "../i18n";
 import {
@@ -466,6 +468,8 @@ export function Runs({
   const [executorModel, setExecutorModel] = useState(FALLBACK_EXECUTOR_MODEL);
   // Reasoning effort (ADR-0081). "" = the claude CLI's own default.
   const [executorEffort, setExecutorEffort] = useState("");
+  // Interview language (ADR-0105), for a case that offers several.
+  const [caseLanguage, setCaseLanguage] = useState("");
   const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
   const [modelSource, setModelSource] = useState<string | null>(null);
   // Why each direct host has no models, keyed by provider id. One may be up
@@ -801,6 +805,7 @@ export function Runs({
     plannerModel,
     executorModel,
     executorEffort,
+    caseLanguage,
     maxSteps,
     resume,
     dryRun,
@@ -825,6 +830,7 @@ export function Runs({
     planner_model: plannerModel || null,
     executor_model: executorModel || null,
     executor_effort: executorEffort,
+    ...languageOverrides(selectedCase, caseLanguage),
     score_mode: scoreMode,
     max_steps: maxSteps,
     resume,
@@ -1240,6 +1246,10 @@ export function Runs({
               onChange={setExecutorEffort}
               value={executorEffort}
             />
+          ) : null}
+          {/* A batch has no language axis: its runs speak each case's default. */}
+          {!batchMode ? (
+            <LanguagePicker caseRow={selectedCase} onChange={setCaseLanguage} value={caseLanguage} />
           ) : null}
           <label>
             <span>{m.fields.scoreMode}</span>

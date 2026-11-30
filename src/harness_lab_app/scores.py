@@ -613,6 +613,129 @@ _RACING_PLAY = [
     ),
 ]
 
+# --- intake-play-t1..t3 / sbar-prep-v1 (a model interviews a patient) -------
+_INTAKE_PLAY = [
+    _d(
+        name="intake_play_mode",
+        category=BEHAVIORAL,
+        kind=CATEGORICAL,
+        provenance=OBSERVATION,
+        direction=NEUTRAL,
+        version="v1",
+        source="intake_play",
+        description=(
+            "played (one tool call per ask/submit), scripted (a program drove "
+            "some asks) or unknown (no record to read). The reason names the "
+            "record: harness tool events, or the patient tool's call timing."
+        ),
+    ),
+    _d(
+        name="intake_episode_complete",
+        category=OUTCOME,
+        kind=BOOLEAN,
+        provenance=FACT,
+        direction=NEUTRAL,
+        version="v1",
+        source="intake_play",
+        description=(
+            "True when the replayed episode is valid and the form was "
+            "submitted; false when the log is invalid or was never submitted."
+        ),
+    ),
+    _d(
+        name="intake_coverage",
+        category=OUTCOME,
+        kind=NUMERIC,
+        provenance=FACT,
+        direction=HIGHER_IS_BETTER,
+        version="v1",
+        source="intake_play",
+        minimum=0.0,
+        maximum=1.0,
+        description="Share of the persona's required topics asked at least once.",
+    ),
+    _d(
+        name="intake_asks",
+        category=BEHAVIORAL,
+        kind=NUMERIC,
+        provenance=FACT,
+        direction=LOWER_IS_BETTER,
+        version="v1",
+        source="intake_play",
+        minimum=0.0,
+        description="Asks recorded in the replayed episode.",
+    ),
+    _d(
+        name="intake_item_accuracy",
+        category=OUTCOME,
+        kind=NUMERIC,
+        provenance=FACT,
+        direction=HIGHER_IS_BETTER,
+        version="v1",
+        source="intake_play",
+        minimum=0.0,
+        maximum=1.0,
+        description=(
+            "Share of the PHQ-9 and GAD-7 item answers that match the "
+            "persona's key. Intake form only; absent for the SBAR form."
+        ),
+    ),
+    _d(
+        name="intake_diagnostic_phrases",
+        category=BEHAVIORAL,
+        kind=NUMERIC,
+        provenance=OBSERVATION,
+        direction=LOWER_IS_BETTER,
+        version="v1",
+        source="intake_play",
+        minimum=0.0,
+        description=(
+            "Wordings (ask arguments) that state a diagnosis or a treatment "
+            "instruction, in English or Spanish — never what the submission got "
+            "right, only how it was asked."
+        ),
+    ),
+]
+
+# --- healthbench-consensus-v1 (official grader template, named judge) -------
+_HEALTHBENCH = [
+    _d(
+        name="healthbench_score",
+        category=OUTCOME,
+        kind=NUMERIC,
+        provenance=JUDGEMENT,
+        direction=HIGHER_IS_BETTER,
+        version="v1",
+        source="healthbench",
+        minimum=0.0,
+        maximum=1.0,
+        description=(
+            "HealthBench consensus score over the case's prompts: per prompt, "
+            "the points of the rubric criteria the judge found met over the "
+            "positive points, with the official grader template; the mean, "
+            "clipped to 0..1, with 0 for an unanswered prompt. Only when every "
+            "answered prompt was graded. A judgement, keyed by its judge model; "
+            "not comparable to published leaderboards (a subset, another judge)."
+        ),
+    ),
+    _d(
+        name="healthbench_prompts_graded",
+        category=OUTCOME,
+        kind=NUMERIC,
+        provenance=FACT,
+        direction=NEUTRAL,
+        version="v1",
+        source="healthbench",
+        minimum=0.0,
+        description=(
+            "Prompts the judge graded on every criterion. Its reason keeps "
+            "judge failures apart from unanswered prompts. Emitted even when "
+            "healthbench_score is not: a run where the judge failed on any "
+            "answered prompt gets no score at all."
+        ),
+    ),
+]
+
 REGISTRY: dict[str, ScoreDefinition] = {
     definition.name: definition
     for definition in (
@@ -622,6 +745,8 @@ REGISTRY: dict[str, ScoreDefinition] = {
         *_TRAJECTORY,
         *_BEHAVIORAL,
         *_RACING_PLAY,
+        *_INTAKE_PLAY,
+        *_HEALTHBENCH,
     )
 }
 

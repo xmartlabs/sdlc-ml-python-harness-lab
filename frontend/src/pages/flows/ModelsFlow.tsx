@@ -22,6 +22,7 @@ import {
 import { armLabel, HarnessModelChooser } from "../../components/guide/HarnessModelChooser";
 import { groupCases } from "../../caseGroups.mjs";
 import type { CaseGroup } from "../../caseGroups.mjs";
+import { caseLanguages, languageLabel, languageOverrides, offersLanguages } from "../../caseLanguages.mjs";
 import { defineMessages, pickMessages, useMessages } from "../../i18n";
 import type { HarnessLevel } from "../../components/guide/guideData";
 import type { CaseRecord, ModelOption, NativeModelRecord, SkillProfileRecord } from "../../types";
@@ -40,6 +41,11 @@ import type { CaseRecord, ModelOption, NativeModelRecord, SkillProfileRecord } f
  * Every arm runs at one harness level, chosen here and pinned in each arm:
  * full (the default, and what every earlier comparison ran), minimal, or none.
  *
+ * A case that offers its interview in several languages (ADR-0105) adds a
+ * Language step after the case: the language is pinned in every arm (and every
+ * rung of a ladder) as `case_language`, so the arms differ only by what the
+ * flow compares. A case with one language shows no new step and sends nothing.
+ *
  * Since 2026-11-20 this is also the harness flow ("Models and harness", one
  * card): the first question is what varies. "Models" is the comparison above;
  * "Harness levels" keeps one model and builds the ladder — one clean
@@ -54,6 +60,7 @@ const MESSAGES = defineMessages({
     nodes: {
       vary: "Compare",
       case: "Case",
+      language: "Language",
       first: "Model 1",
       second: "Model 2",
       model: "Model",
@@ -81,6 +88,11 @@ const MESSAGES = defineMessages({
       "This may be the first 3D run without a harness. Each 3D run takes 30 to 75 minutes: start with 1 repetition.",
     outcomeLevels: "One verdict per step up: what each harness level buys this case, on this model.",
     caseQ: "Which case?",
+    languageQ: "In which language?",
+    languageHint: "The patient and the model speak it. Every arm runs in it: another language is another measurement, not a translation of the same one.",
+    languageDefault: "the case's default",
+    languageSub: (code: string) => code,
+    languageNote: (label: string) => `Language: ${label}. Runs in another language are a different population; read them apart.`,
     firstQ: "First model: which agent, and which of its models?",
     secondQ: "Compare it with a second model?",
     onlyOne: "No, just this model",
@@ -114,6 +126,7 @@ const MESSAGES = defineMessages({
     nodes: {
       vary: "Comparar",
       case: "Caso",
+      language: "Idioma",
       first: "Modelo 1",
       second: "Modelo 2",
       model: "Modelo",
@@ -141,6 +154,11 @@ const MESSAGES = defineMessages({
       "Puede ser la primera corrida 3D sin arnés. Cada corrida 3D tarda de 30 a 75 minutos: arrancá con 1 repetición.",
     outcomeLevels: "Un veredicto por escalón: qué compra cada nivel de arnés en este caso, con este modelo.",
     caseQ: "¿En qué caso?",
+    languageQ: "¿En qué idioma?",
+    languageHint: "Lo hablan el paciente y el modelo. Todos los brazos corren en él: otro idioma es otra medición, no una traducción de la misma.",
+    languageDefault: "el idioma por defecto del caso",
+    languageSub: (code: string) => code,
+    languageNote: (label: string) => `Idioma: ${label}. Las corridas en otro idioma son otra población; leelas por separado.`,
     firstQ: "Primer modelo: ¿qué agente, y cuál de sus modelos?",
     secondQ: "¿Lo comparás con un segundo modelo?",
     onlyOne: "No, solo este modelo",
@@ -176,13 +194,15 @@ const GROUP_MESSAGES = defineMessages<Record<CaseGroup, { title: string; hint: s
     code: { title: "Code", hint: "Build, fix and SWE-bench tasks graded by tests" },
     review: { title: "Review & audit", hint: "Read code and report findings, without changing it" },
     game_3d: { title: "3D games", hint: "Godot builds in their own image, 30 to 75 min per run" },
-    gameplay: { title: "Gameplay", hint: "The model plays a fixed game, decision by decision" }
+    gameplay: { title: "Gameplay", hint: "The model plays a fixed game, decision by decision" },
+    healthtech: { title: "Healthtech", hint: "Interviews a synthetic patient, writes a summary or answers health questions" }
   },
   es: {
     code: { title: "Código", hint: "Construir, corregir y SWE-bench, evaluados con tests" },
     review: { title: "Revisión y auditoría", hint: "Leer código y reportar hallazgos, sin modificarlo" },
     game_3d: { title: "Juegos 3D", hint: "Builds de Godot en su propia imagen, 30 a 75 min por corrida" },
-    gameplay: { title: "Gameplay", hint: "El modelo juega un juego fijo, decisión por decisión" }
+    gameplay: { title: "Gameplay", hint: "El modelo juega un juego fijo, decisión por decisión" },
+    healthtech: { title: "Healthtech", hint: "Entrevista a un paciente sintético, escribe un resumen o responde preguntas de salud" }
   }
 });
 
@@ -230,6 +250,9 @@ export function ModelsFlow() {
   const display = (value: string) => (value === SKIPPED ? m.none : armLabel(value, models, native));
   const isLadder = (values: GuideValues) => values.vary === "levels";
   const notLadder = (values: GuideValues) => !isLadder(values);
+  const caseOf = (values: GuideValues) => cases.find((row) => row.case_id === String(values.case ?? ""));
+  // The language pinned in every arm (ADR-0105); `{}` for a case with one.
+  const languagePin = (values: GuideValues) => languageOverrides(caseOf(values), String(values.language ?? ""));
 
   const levelCards = () => [
     { id: "full", label: m.fullLabel(profiles.full?.skills.length ?? 0), sub: m.fullSub, tip: m.fullTip },
@@ -249,6 +272,23 @@ export function ModelsFlow() {
       ]
     },
     { key: "case", node: m.nodes.case, question: m.caseQ, kind: "one", options: () => caseOptions(cases) },
+    // Only for a case that offers its interview in 2+ languages (ADR-0105).
+    // The default comes first and is marked; it is what earlier runs spoke.
+    {
+      key: "language",
+      node: m.nodes.language,
+      question: m.languageQ,
+      hint: m.languageHint,
+      kind: "one",
+      skip: (values) => !offersLanguages(caseOf(values)),
+      options: (values) =>
+        caseLanguages(caseOf(values)).map((code, index) => ({
+          id: code,
+          label: languageLabel(code),
+          sub: m.languageSub(code),
+          ...(index === 0 ? { tag: { tone: "ok" as const, text: m.languageDefault } } : {})
+        }))
+    },
     // The ladder: one model, then which levels.
     {
       key: "model",
@@ -339,6 +379,8 @@ export function ModelsFlow() {
           const levels = (values.levels as string[]) ?? [];
           const notes = [m.noteRungs(rungs)];
           if (IS_3D(caseId) && levels.includes("bare")) notes.push(m.noteBare3d);
+          const pin = languagePin(values);
+          if (pin.case_language) notes.push(m.languageNote(languageLabel(pin.case_language)));
           const [cells, blocker] = await Promise.all([
             // Priced per level: a bare run is not a full run.
             estimateCells(
@@ -352,7 +394,7 @@ export function ModelsFlow() {
               2 * rungs,
               notes
             ),
-            launchBlocker(caseRow, [modelId])
+            launchBlocker(caseRow, [modelId], languagePin(values))
           ]);
           return { ...cells, blocker };
         }
@@ -361,17 +403,18 @@ export function ModelsFlow() {
         const level = levelOf(values);
         const notes = level === "full" ? [] : [m.levelNote(level === "bare" ? m.bareLabel : "minimal")];
         if (IS_3D(caseId)) notes.push(m.note3d);
+        const pin = languagePin(values);
+        if (pin.case_language) notes.push(m.languageNote(languageLabel(pin.case_language)));
         const [cells, blocker] = await Promise.all([
           estimateCells(
             chosen.map((modelId) => ({ caseId, modelId, runs: reps, level })),
             chosen.length,
             notes
           ),
-          launchBlocker(
-            cases.find((row) => row.case_id === caseId),
-            chosen,
-            level === "full" ? {} : levelOverrides(level, profiles.minimal?.disabled ?? [])
-          )
+          launchBlocker(cases.find((row) => row.case_id === caseId), chosen, {
+            ...(level === "full" ? {} : levelOverrides(level, profiles.minimal?.disabled ?? [])),
+            ...pin
+          })
         ]);
         return { ...cells, blocker };
       }}
@@ -387,6 +430,7 @@ export function ModelsFlow() {
             model: arm.model,
             harness: arm.harness,
             effort: arm.effort,
+            ...languagePin(values),
             levels: (values.levels as string[]) ?? [],
             repetitions: Number(values.reps)
           });
@@ -415,13 +459,17 @@ export function ModelsFlow() {
         // Full adds nothing to an arm: it is what every earlier comparison ran,
         // and the arm stays the plain harness + model shape two lanes accept.
         const pinned = level === "full" ? {} : levelOverrides(level, profiles.minimal?.disabled ?? []);
+        // Held in every arm like the level, so the arms differ only by model.
+        const language = languagePin(values);
         const created = await api.createExperiment({
           experiment_id: experimentId,
           name: question.slice(0, 80),
           question,
           mode: "subject_validation",
           subject: arms.length === 1 ? `${arms[0].model} on ${caseId}` : `model comparison on ${caseId}`,
-          notes: `Harness level: ${level} (ADR-0093, amended 2026-11-20).`,
+          notes:
+            `Harness level: ${level} (ADR-0093, amended 2026-11-20).` +
+            (language.case_language ? ` Interview language: ${language.case_language} (ADR-0105).` : ""),
           case_ids: [caseId],
           prompt_variants: [defaultVariant(cases.find((row) => row.case_id === caseId))],
           repetitions: Number(values.reps),
@@ -433,7 +481,8 @@ export function ModelsFlow() {
               harness: arm.harness,
               executor_model: arm.model,
               ...(arm.effort ? { executor_effort: arm.effort } : {}),
-              ...pinned
+              ...pinned,
+              ...language
             }
           }))
         });
@@ -470,6 +519,7 @@ export function ModelsFlow() {
               model: armFor(String(values.model)).model,
               harness: armFor(String(values.model)).harness,
               effort: armFor(String(values.model)).effort || undefined,
+              ...languagePin(values),
               levels: values.levels,
               repetitions: Number(values.reps)
             })}'`

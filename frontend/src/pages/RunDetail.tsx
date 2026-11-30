@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
+import { languageLabel } from "../caseLanguages.mjs";
 import { ArtifactsPanel } from "../components/ArtifactsPanel";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HarnessCatalog } from "../components/HarnessCatalog";
@@ -15,6 +16,7 @@ import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
 import { formatDuration, formatRunDate } from "../dates";
 import { harnessLabel } from "../harnesses";
+import { InterviewView } from "../components/InterviewView";
 import { defineMessages, useMessages } from "../i18n";
 import type {
   AttributionRecord,
@@ -84,6 +86,7 @@ const MESSAGES = defineMessages({
       governance: "Governance",
       executorModel: "Executor model",
       executorEffort: "Reasoning effort",
+      language: "Language",
       cliVersion: "CLI version",
       sandbox: "Sandbox",
       billing: "Billing",
@@ -133,7 +136,7 @@ const MESSAGES = defineMessages({
       sentSpans: (spans: number, sessionId: string) => `Sent ${spans} spans to session ${sessionId}.`,
       exportFailed: "Export failed."
     },
-    tabs: { detail: "Detail", replay: "Replay", terminal: "Terminal", desktop: "Desktop", play: "Play" },
+    tabs: { detail: "Detail", replay: "Replay", interview: "Interview", terminal: "Terminal", desktop: "Desktop", play: "Play" },
     summary: {
       score: "Score",
       interventions: "Interventions",
@@ -383,6 +386,7 @@ const MESSAGES = defineMessages({
       governance: "Gobernanza",
       executorModel: "Modelo ejecutor",
       executorEffort: "Esfuerzo de razonamiento",
+      language: "Idioma",
       cliVersion: "Versión del CLI",
       sandbox: "Sandbox",
       billing: "Facturación",
@@ -433,7 +437,7 @@ const MESSAGES = defineMessages({
       sentSpans: (spans: number, sessionId: string) => `Se enviaron ${spans} spans a la sesión ${sessionId}.`,
       exportFailed: "Falló la exportación."
     },
-    tabs: { detail: "Detalle", replay: "Replay", terminal: "Terminal", desktop: "Escritorio", play: "Jugar" },
+    tabs: { detail: "Detalle", replay: "Replay", interview: "Entrevista", terminal: "Terminal", desktop: "Escritorio", play: "Jugar" },
     summary: {
       score: "Puntaje",
       interventions: "Intervenciones",
@@ -746,6 +750,13 @@ function RunConditionStrip({
             <strong>{context.executor_effort || m.condition.effortDefault}</strong>
           </div>
         ) : null}
+        {/* The interview language, for a case that offers several (ADR-0105). */}
+        {context.language ? (
+          <div>
+            <span>{m.condition.language}</span>
+            <strong>{languageLabel(context.language)}</strong>
+          </div>
+        ) : null}
         {metadata?.harness_cli_version ? (
           <div>
             <span>{m.condition.cliVersion}</span>
@@ -837,11 +848,12 @@ export function RunDetail({
   // at it. Read once, at mount — after that the tab is yours.
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const [tab, setTab] = useState<"detail" | "replay" | "terminal" | "desktop" | "play">(
+  const [tab, setTab] = useState<"detail" | "replay" | "interview" | "terminal" | "desktop" | "play">(
     requestedTab === "terminal" ||
       requestedTab === "desktop" ||
       requestedTab === "play" ||
-      requestedTab === "replay"
+      requestedTab === "replay" ||
+      requestedTab === "interview"
       ? requestedTab
       : "detail"
   );
@@ -851,7 +863,8 @@ export function RunDetail({
   // `?tab=replay` likewise waits for a graded racing episode (ADR-0103).
   const shownTab =
     (tab === "play" && !runContext?.play_command) ||
-    (tab === "replay" && !runContext?.racing_replay)
+    (tab === "replay" && !runContext?.racing_replay) ||
+    (tab === "interview" && !runContext?.interview)
       ? "detail"
       : tab;
   const consoleRef = useRef<HTMLDivElement | null>(null);
@@ -1450,6 +1463,7 @@ export function RunDetail({
           [
             "detail",
             ...(runContext?.racing_replay ? (["replay"] as const) : []),
+            ...(runContext?.interview ? (["interview"] as const) : []),
             ...(runContext?.play_command ? (["play"] as const) : []),
             "terminal",
             "desktop",
@@ -1471,7 +1485,8 @@ export function RunDetail({
           <RacingReplay runId={run.run_id} />
         </Suspense>
       ) : null}
-      {shownTab !== "detail" && shownTab !== "replay" ? (
+      {shownTab === "interview" ? <InterviewView runId={run.run_id} /> : null}
+      {shownTab !== "detail" && shownTab !== "replay" && shownTab !== "interview" ? (
         <SandboxPanel key={shownTab} kind={shownTab} runId={run.run_id} />
       ) : null}
       {shownTab === "detail" ? (

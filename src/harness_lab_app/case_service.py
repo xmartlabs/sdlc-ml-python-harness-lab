@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from sqlmodel import Session, select
 
+from harness_lab_app.case_language import languages_from_task
 from harness_lab_app.case_profile import PROFILE_KEYS, profile_from_task
 from harness_lab_app.case_validation import check_case, check_requirements
 from harness_lab_app.config import get_settings
@@ -427,6 +428,9 @@ class CaseService:
             if existing is None:
                 seeded.append(self.import_task_yaml(task_path))
                 continue
+            # Validated before anything on the row changes, so a bad mapping
+            # refuses the refresh instead of leaving it half-applied.
+            languages = languages_from_task(raw, task_path)
             existing.prompt_variants = dict(raw.get("prompts", {}))
             # Phases are authored like the prompts, and so is the step budget
             # they imply: one step per phase (ADR-0079).
@@ -447,6 +451,11 @@ class CaseService:
                 meta["starter_dir"] = str(raw["starter"])
             else:
                 meta.pop("starter_dir", None)
+            # So are the languages and their starters (ADR-0105).
+            if languages:
+                meta["languages"] = languages
+            else:
+                meta.pop("languages", None)
             if raw.get("validation_requirements"):
                 meta["validation_requirements"] = [
                     str(item) for item in raw["validation_requirements"]
@@ -474,6 +483,7 @@ class CaseService:
         # A phased case runs one step per phase; the rest keep target_level as
         # their step budget, as they always have.
         phases = phase_prompts_from_task(raw, task_path)
+        languages = languages_from_task(raw, task_path)
         case_type = self._case_type_from_task(raw.get("category", ""))
         case = Case(
             case_id=raw["task_id"],
@@ -507,6 +517,9 @@ class CaseService:
                 # Files the workspace starts from (ADR-0068); the runner copies
                 # them in and refuses any path outside benchmarks/.
                 **({"starter_dir": str(raw["starter"])} if raw.get("starter") else {}),
+                # The languages it can run in, default first, each with its own
+                # starter (ADR-0105). Pairs, so the order survives the JSON column.
+                **({"languages": languages} if languages else {}),
                 # Packages the graded tests import, installed before the offline
                 # checks (ADR-0071).
                 **(

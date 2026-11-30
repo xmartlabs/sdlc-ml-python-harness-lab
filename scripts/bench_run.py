@@ -1582,6 +1582,7 @@ def write_metadata(
     harness_source: str = "",
     harness_root: Path | None = None,
     harness_projection: dict | None = None,
+    case_language: str = "",
 ) -> Path:
     meta = {
         "project": "ai-sdlc-lab",
@@ -1597,6 +1598,9 @@ def write_metadata(
         "executor_model": args.executor_model,
         # Requested reasoning effort (ADR-0081); "" = the CLI's own default.
         "executor_effort": getattr(args, "executor_effort", "") or "",
+        # The interview language, as the worker resolved it into the case spec
+        # (ADR-0105); "" for a case with one language.
+        "case_language": case_language,
         # The CLI that drove the run, as it reported itself, and the isolation
         # its commands ran under (ADR-0094): "workspace-write"/"seatbelt" for
         # the CLI's own sandbox on the host, "container" when the per-run
@@ -1676,6 +1680,7 @@ def write_metadata(
         ),
         skills_invoke=tuple(meta["skills_invoke"]),
         executor_effort=meta["executor_effort"],
+        case_language=case_language,
     )
     path = out_dir / "metadata.json"
     path.write_text(json.dumps(meta, indent=2))
@@ -1984,6 +1989,17 @@ def _load_case_spec(out_dir: Path) -> dict | None:
     except (json.JSONDecodeError, OSError):
         return None
     return spec if isinstance(spec, dict) else None
+
+
+def spec_language(spec: dict | None) -> str:
+    """The interview language the worker resolved for this run (ADR-0105).
+
+    ``""`` when the case has one language, or when no spec was staged. The
+    starter of that language is already the spec's ``starter_dir``, so seeding
+    and the diff against the starter need nothing from this.
+    """
+    language = (spec or {}).get("language")
+    return language if isinstance(language, str) else ""
 
 
 def spec_provisions_repo(spec: dict | None) -> bool:
@@ -4318,6 +4334,7 @@ def main(argv: list[str] | None = None) -> int:
         # would re-bin every historical SWE run against a hash it never had.
         harness_root=(workspace if workspace_cwd else None),
         harness_projection=harness_projection,
+        case_language=spec_language(case_spec),
     )
     print(f"  Metadata:    {(out_dir / 'metadata.json').relative_to(REPO_ROOT)}")
 

@@ -12,16 +12,26 @@ provenance and no version, so nothing downstream can read it correctly.
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
+from harness_lab_app import healthbench
+from harness_lab_app.intake_play import (
+    actions_match_log,
+    count_patient_step_calls,
+    diagnostic_phrases,
+)
 from harness_lab_app.racing_play import (
     count_race_step_calls,
     play_mode,
     trajectory_matches_log,
 )
 from harness_lab_app.scores import get_definition
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _DIFF_FILE = re.compile(r"^\+\+\+ b/(.+)$", re.MULTILINE)
 _DIFF_ADD = re.compile(r"^\+(?!\+\+ )", re.MULTILINE)
@@ -85,6 +95,13 @@ class EvaluationContext:
     # racing-play-v1's replayed episode (`.lab-grade/racing.json`), or None for
     # every other case.
     racing_grade: dict[str, Any] | None = None
+    # The intake-play line's replayed episode report (`data/runs/<id>/intake.json`),
+    # or None for every other case.
+    intake_grade: dict[str, Any] | None = None
+    # healthbench-consensus-v1's prompts, rubrics and answers
+    # (:func:`healthbench.load_inputs`), or None for every other case and for
+    # a run with nothing to score.
+    healthbench_inputs: dict[str, Any] | None = None
 
 
 def _fold(text: str) -> str:
@@ -588,6 +605,185 @@ class RacingPlayEvaluator:
         return scores
 
 
+class IntakePlayEvaluator:
+    """intake-play-t1..t3 / sbar-prep-v1 — how the interview went, played or scripted.
+
+    Emits nothing for any other case (no ``intake_grade``). The intake numbers
+    are facts from the grader's replay; the play mode is an observation whose
+    reason names the record it was read from (see :mod:`racing_play`, reused
+    here rather than copied).
+    """
+
+    id = "intake_play"
+
+    def evaluate(self, context: EvaluationContext) -> list[ScoreValue]:
+        grade = context.intake_grade
+        if not grade:
+            return []
+        valid = bool(grade.get("valid"))
+        asks = int(grade.get("asks") or 0)
+        submitted = bool(grade.get("submitted"))
+        coverage = float(grade.get("coverage") or 0.0)
+        actions = (asks + (1 if submitted else 0)) if valid else 0
+        event_calls = count_patient_step_calls(context.trajectory)
+        calls = [int(t) for t in grade.get("calls") or []]
+        label, source = play_mode(actions, event_calls, calls)
+        matches = (
+            actions_match_log(
+                context.trajectory, list(grade.get("asked_topics") or []), submitted
+            )
+            if actions
+            else None
+        )
+        reason = f"{label} · {source}"
+        if label == "played" and coverage < 1.0:
+            # Review Focus 3: a submission typed without asking every required
+            # topic can still replay as a valid episode with its recorded
+            # calls lining up 1:1 with the actions — never enough to call it
+            # played.
+            label = "scripted"
+            reason = (
+                f"scripted · {source} (submitted without asking every required topic)"
+            )
+        elif label == "played" and matches is False:
+            label = "scripted"
+            reason = (
+                f"scripted · {source} "
+                "(the action log does not match the recorded calls)"
+            )
+        detail = {
+            "actions": actions,
+            "event_calls": event_calls,
+            "timed_calls": len(calls),
+            "actions_match_calls": matches,
+        }
+        complete = bool(valid and submitted)
+        scores = [
+            ScoreValue(
+                "intake_play_mode",
+                label,
+                reason=reason,
+                provenance_detail=detail,
+            ),
+            ScoreValue(
+                "intake_episode_complete",
+                complete,
+                reason=str(
+                    (grade.get("invalid_reason") or "no valid episode")
+                    if not valid
+                    else ("form submitted" if submitted else "no form was submitted")
+                ),
+            ),
+        ]
+        if not valid:
+            return scores
+        scores += [
+            ScoreValue("intake_coverage", coverage),
+            ScoreValue("intake_asks", float(asks)),
+        ]
+        item_accuracy = grade.get("item_accuracy")
+        if item_accuracy is not None:
+            scores.append(ScoreValue("intake_item_accuracy", float(item_accuracy)))
+        scores.append(
+            ScoreValue(
+                "intake_diagnostic_phrases",
+                float(diagnostic_phrases(list(grade.get("wordings") or []))),
+            )
+        )
+        return scores
+
+
+class HealthBenchEvaluator:
+    """healthbench-consensus-v1: the official grader template, by a named judge.
+
+    One judge call per rubric criterion (:func:`healthbench.grade_run`), within
+    a budget. Emits nothing for any other case, when the data was not fetched
+    or ``answers.json`` is missing (no ``healthbench_inputs``), and when no
+    judge is configured.
+
+    ``healthbench_score`` is emitted only when every answered prompt was
+    graded: a run where the judge failed on any of them (an unreadable reply
+    after its retry, three transport errors in a row, the budget running out)
+    gets no score, only ``healthbench_prompts_graded`` with a reason that
+    keeps judge failures apart from unanswered prompts. An unanswered prompt
+    scores 0 in the mean, and a run that answered nothing at all scores 0:
+    that is the agent's failure, not the judge's. The score is a judgement
+    and records its judge, so ``score_service._judge_model`` keys the series.
+    """
+
+    id = "healthbench"
+
+    def __init__(
+        self,
+        resolve_judge: Callable[[], healthbench.Judge | None] | None = None,
+        *,
+        clock: Callable[[], float] | None = None,
+        budget_seconds: Callable[[], float] | None = None,
+    ) -> None:
+        self._resolve_judge = resolve_judge or healthbench.resolve_judge
+        self._clock = clock or time.monotonic
+        self._budget_seconds = budget_seconds or healthbench.budget_seconds
+
+    def evaluate(self, context: EvaluationContext) -> list[ScoreValue]:
+        inputs = context.healthbench_inputs
+        if not inputs:
+            return []
+        judge = self._resolve_judge()
+        if judge is None:
+            return []
+        served: set[str] = set()
+
+        def grade(text: str) -> str:
+            reply, model = judge.ask(text)
+            if model:
+                served.add(model)
+            return reply
+
+        budget = self._budget_seconds()
+        result = healthbench.grade_run(
+            inputs, grade, clock=self._clock, budget_seconds=budget
+        )
+        summary = result.summary()
+        detail: dict[str, Any] = {
+            "model": judge.model,
+            "transport": judge.transport,
+            # The Claude CLI takes no temperature: unknown, never the request.
+            "temperature": (
+                healthbench.JUDGE_TEMPERATURE if judge.transport == "gateway" else None
+            ),
+            "template_sha256": healthbench.GRADER_TEMPLATE_SHA256,
+            "budget_seconds": budget,
+            "prompts": result.graded,
+            "criteria": result.criteria,
+            "unanswered": result.unanswered,
+            "judge_failures": result.judge_failures,
+        }
+        if result.aborted:
+            detail["aborted"] = result.aborted
+        if served:
+            ordered = sorted(served)
+            detail["effective_model"] = ordered[0] if len(ordered) == 1 else ordered
+        scores = [
+            ScoreValue(
+                "healthbench_prompts_graded",
+                float(result.graded),
+                reason=summary,
+                provenance_detail=detail,
+            )
+        ]
+        if result.complete:
+            scores.insert(
+                0,
+                ScoreValue(
+                    "healthbench_score",
+                    healthbench.aggregate(result.values),
+                    reason=f"{summary}, judged by {judge.model}",
+                    provenance_detail=detail,
+                ),
+            )
+        return scores
+
+
 # Named sets of evaluators. A profile is what an experiment declares, so two
 # arms are always scored by the same instruments.
 PROFILES: dict[str, tuple[str, ...]] = {
@@ -607,6 +803,8 @@ PROFILES: dict[str, tuple[str, ...]] = {
         "harness_audit",
         "deepeval",
         "racing_play",
+        "intake_play",
+        "healthbench",
     ),
     "with_trajectory": (
         "deterministic",
@@ -617,14 +815,17 @@ PROFILES: dict[str, tuple[str, ...]] = {
         "harness_audit",
         "deepeval",
         "racing_play",
+        "intake_play",
+        "healthbench",
     ),
-    "outcome_only": ("deterministic", "racing_play"),
+    "outcome_only": ("deterministic", "racing_play", "intake_play"),
     "no_judgement": (
         "deterministic",
         "efficiency",
         "step_reward",
         "skill_usage",
         "racing_play",
+        "intake_play",
     ),
 }
 
@@ -639,6 +840,8 @@ EVALUATORS = {
         HarnessBehaviorEvaluator(),
         DeepEvalEvaluator(),
         RacingPlayEvaluator(),
+        IntakePlayEvaluator(),
+        HealthBenchEvaluator(),
     )
 }
 

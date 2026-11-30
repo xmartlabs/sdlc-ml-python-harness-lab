@@ -27,6 +27,7 @@ import json
 import re
 from typing import Any
 
+from harness_lab_app.intake_play import is_patient_step
 from harness_lab_app.racing_play import is_race_step
 
 # How many steps a trajectory carries. A 200-step run rendered in full would
@@ -100,6 +101,41 @@ def _errored_tool_uses(events: list[dict[str, Any]]) -> set[str]:
     return errored
 
 
+# A shell's own report of a failed command, first line of the tool output:
+# Claude Code's Bash tool prints "Exit code 2" there. Evidence a call was
+# refused when the harness sets no ``is_error`` flag; never invented when
+# neither exists.
+_NONZERO_EXIT_RE = re.compile(r"^\s*exit (?:code|status)[: ]\s*([1-9]\d*)\b", re.I)
+
+
+def _result_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            str(part.get("text") or "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+    return ""
+
+
+def _refused_tool_uses(events: list[dict[str, Any]]) -> set[str]:
+    """Ids of the tool calls flagged as errors or whose output shows a non-zero exit."""
+    refused = _errored_tool_uses(events)
+    for event in events:
+        if event.get("type") != "user":
+            continue
+        for block in (event.get("message") or {}).get("content", []):
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            if block.get("tool_use_id") and _NONZERO_EXIT_RE.match(
+                _result_text(block.get("content"))
+            ):
+                refused.add(str(block["tool_use_id"]))
+    return refused
+
+
 def from_claude_events(lines: list[str]) -> dict[str, Any]:
     """Ordered tool calls and the closing message from stream-json events.
 
@@ -115,7 +151,9 @@ def from_claude_events(lines: list[str]) -> dict[str, Any]:
     """
     events = _parse_events(lines)
     errored = _errored_tool_uses(events)
+    refused = _refused_tool_uses(events)
     steps: list[dict[str, Any]] = []
+    refused_steps: list[int] = []
     skill_calls: list[str] = []
     skill_call_errors: list[str] = []
     final_output = ""
@@ -137,6 +175,8 @@ def from_claude_events(lines: list[str]) -> dict[str, Any]:
                     continue
                 payload = block.get("input") or {}
                 mentions = _skill_mentions(name, payload)
+                if str(block.get("id") or "") in refused:
+                    refused_steps.append(len(steps) + 1)
                 if str(block.get("id") or "") in errored:
                     skill_call_errors.extend(mentions)
                 else:
@@ -153,6 +193,7 @@ def from_claude_events(lines: list[str]) -> dict[str, Any]:
         "final_output": final_output,
         "skill_calls": skill_calls,
         "skill_call_errors": skill_call_errors,
+        "refused_steps": refused_steps,
     }
 
 
@@ -243,6 +284,19 @@ def build(
         for step in parsed["steps"]
         if step["tool"] == "Bash" and is_race_step(step["input"])
     ]
+    # Same reasoning for intake-play: an interview is ~21-25 asks plus a
+    # submit, and the played/scripted label must see every one of them. A
+    # call the tool refused (an unknown topic, an invalid submission: exit 2,
+    # nothing logged) is not an action, so it is left out; otherwise one
+    # corrected retry would read as a log/call mismatch.
+    refused_steps = set(parsed.get("refused_steps") or [])
+    patient_step_commands = [
+        step["input"]
+        for step in parsed["steps"]
+        if step["tool"] == "Bash"
+        and is_patient_step(step["input"])
+        and step["index"] not in refused_steps
+    ]
     steps, truncated = _clip(parsed["steps"])
     tools_called: list[str] = []
     for step in parsed["steps"]:
@@ -271,6 +325,8 @@ def build(
         "skill_call_errors": skill_call_errors,
         "race_step_calls": len(race_step_commands),
         "race_step_commands": race_step_commands,
+        "patient_step_calls": len(patient_step_commands),
+        "patient_step_commands": patient_step_commands,
     }
 
 

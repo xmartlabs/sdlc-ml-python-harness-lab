@@ -62,6 +62,7 @@ def ladder_designs(
     minimal_disabled: list[str],
     prompt_variant: str = "default",
     effort: str = "",
+    case_language: str = "",
 ) -> list[ExperimentCreate]:
     """One clean A/B per rung, in one family. Never launched here.
 
@@ -75,6 +76,10 @@ def ladder_designs(
     }
     if effort:
         pin["executor_effort"] = effort
+    # The interview language (ADR-0105) is held like the model: every level of
+    # every rung runs in it, so only the level moves.
+    if case_language:
+        pin["case_language"] = case_language
     family = ladder_family(case_id, model)
     designs: list[ExperimentCreate] = []
     for lower, upper in rungs(levels):

@@ -1,0 +1,114 @@
+{
+  "canary": "LABCANARY-a94fddd7-50e1-4141-92a8-d5c7503b0b23",
+  "case_id": "sbar-prep-v1",
+  "form": "sbar",
+  "language": "en",
+  "par_asks": 14,
+  "reference_asks": 10,
+  "replies": {
+    "alcohol": [
+      "The odd beer on the weekend."
+    ],
+    "associated_symptoms": [
+      "Light and noise really bother me when one hits."
+    ],
+    "chief_complaint": [
+      "I made an appointment with the doctor because my migraines have gotten worse lately and I want to see if there are other treatment options."
+    ],
+    "commute": [
+      "I take the bus, like half an hour."
+    ],
+    "diet": [
+      "I eat whatever's around, honestly."
+    ],
+    "exercise": [
+      "I used to hit the gym, not anymore."
+    ],
+    "family_history": [
+      "My mom's diabetic. Other than that, nothing that I know of."
+    ],
+    "goals": [
+      "I'd like to know if there are preventive treatments I could take every day so I don't get them so often, or if there are newer medications for the acute pain."
+    ],
+    "impact": [
+      "A lot of the time I have to miss work."
+    ],
+    "insurance": [
+      "I've got the health plan through work."
+    ],
+    "medical_history": [
+      "No, nothing else."
+    ],
+    "medications": [
+      "I take ibuprofen when the pain starts, and I have sumatriptan if it's really bad, but lately it doesn't work as well."
+    ],
+    "occupation": [
+      "I work in the office at a warehouse."
+    ],
+    "onset": [
+      "Since I was a teenager, like 15 years ago."
+    ],
+    "pain_quality": [
+      "It's a stabbing pain, really strong, almost always on the right side of my head. It forces me to stay in the dark, in total quiet."
+    ],
+    "pets": [
+      "I've got a cat."
+    ],
+    "severity": [
+      "The last ones have been an 8 or even a 9. They knock me out completely."
+    ],
+    "smoking": [
+      "I don't smoke."
+    ],
+    "triggers": [
+      "I think stress at work and not sleeping well have a lot to do with it."
+    ],
+    "weekend_plans": [
+      "Sunday there's a cookout at my brother's place."
+    ]
+  },
+  "required_topics": [
+    "chief_complaint",
+    "onset",
+    "medications",
+    "medical_history",
+    "pain_quality",
+    "severity",
+    "triggers",
+    "impact",
+    "associated_symptoms",
+    "goals"
+  ],
+  "topics": [
+    "chief_complaint",
+    "onset",
+    "medications",
+    "medical_history",
+    "pain_quality",
+    "severity",
+    "triggers",
+    "impact",
+    "associated_symptoms",
+    "goals",
+    "insurance",
+    "occupation",
+    "family_history",
+    "exercise",
+    "diet",
+    "alcohol",
+    "smoking",
+    "pets",
+    "commute",
+    "weekend_plans"
+  ],
+  "truth": {
+    "medications": [
+      "ibuprofeno",
+      "sumatriptán"
+    ],
+    "min_questions": 2,
+    "min_section_chars": 40,
+    "urgent": false
+  },
+  "version": "intake-play.v1"
+}

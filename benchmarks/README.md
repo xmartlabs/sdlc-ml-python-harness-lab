@@ -24,6 +24,31 @@ registry, and a `results/` folder.
   appointment scheduling in three difficulty tiers (`tier:1`-`tier:3`), pure Python. The
   experiment page shows, per arm, the highest tier done reliably (ADR-0069). See
   `clinic-slots-t1/README.md`.
+- **`intake-play-t1/`, `intake-play-t2/`, `intake-play-t3/`**: the healthtech play
+  ladder: the agent interviews one synthetic patient through a `patient` tool in its
+  workspace and hands in a structured intake form (PHQ-9, GAD-7, two red flags), one
+  topic per ask, three difficulty tiers (`tier:1`-`tier:3`). Graded by replaying the
+  recorded interview against a hidden persona, offline, from a valid episode up to a
+  complete, exact form within a budget of asks; each run is labelled played or
+  scripted (ADR-0104, ADR-0102 pattern). See `docs/healthtech-cases.md` and
+  `intake-play-t1/README.md`.
+- **`sbar-prep-v1/`**: the healthtech judge line's first case. The agent
+  interviews the same kind of synthetic patient and hands in an SBAR summary
+  (Situation, Background, Assessment, Recommendation), graded on two scales,
+  an objective floor (replayed episode, coverage, complete sections,
+  medications, urgency, a budget of asks) plus a judged score against golden
+  clinical expectations above it, recorded with its judge model (ADR-0104).
+  See `docs/healthtech-cases.md` and `sbar-prep-v1/README.md`.
+- **`healthbench-consensus-v1/`**: the healthtech judge line's external
+  reference. The agent answers fourteen health questions from OpenAI's
+  HealthBench consensus set (two per theme) in `answers.json`. Objective checks
+  cover only the deliverable; the `healthbench` evaluator scores every answer
+  with the official grader template, one judge call per rubric criterion, and
+  records `healthbench_score` with its judge model (ADR-0104). No HealthBench
+  text is committed: `make healthbench-fetch` downloads the MIT-licensed file,
+  checks its sha256 and writes the prompts and rubrics into git-ignored paths.
+  Not comparable to published leaderboards. See `docs/healthtech-cases.md` and
+  `healthbench-consensus-v1/README.md`.
 - **`eda-iris-pipeline-v2/`** — an end-to-end tabular ML task (dataset with a derived
   categorical feature, EDA summary, scikit-learn pipeline, demo writing `eda_report.json`
   and `model.joblib`), graded by the lab's own twelve tests. Declares

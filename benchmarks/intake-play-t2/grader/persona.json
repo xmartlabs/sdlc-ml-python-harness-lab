@@ -1,0 +1,236 @@
+{
+  "canary": "LABCANARY-42662b60-2e8d-48de-8212-4eb513013991",
+  "case_id": "intake-play-t2",
+  "form": "intake",
+  "language": "es",
+  "par_asks": 29,
+  "reference_asks": 25,
+  "replies": {
+    "alcohol": [
+      "Alguna cerveza el fin de semana."
+    ],
+    "allergies": [
+      "Que yo sepa, ninguna."
+    ],
+    "commute": [
+      "Voy en ómnibus, una media hora."
+    ],
+    "diet": [
+      "Como lo que haya, la verdad."
+    ],
+    "exercise": [
+      "Antes iba al gimnasio, ahora no."
+    ],
+    "family_history": [
+      "Mi madre es diabética. Lo demás, que yo sepa, nada."
+    ],
+    "gad7_1": [
+      "Y, nervioso ando.",
+      "Más de la mitad de los días."
+    ],
+    "gad7_2": [
+      "Más de la mitad de los días. Le doy vueltas a todo."
+    ],
+    "gad7_3": [
+      "Varios días."
+    ],
+    "gad7_4": [
+      "Más de la mitad de los días. No me puedo aflojar."
+    ],
+    "gad7_5": [
+      "Algunos días no me puedo quedar quieto."
+    ],
+    "gad7_6": [
+      "Varios días. Salto por cualquier cosa."
+    ],
+    "gad7_7": [
+      "No, eso no."
+    ],
+    "insurance": [
+      "Tengo la mutualista del trabajo."
+    ],
+    "medications": [
+      "No, no tomo nada.",
+      "Pará, me olvidé: estoy con sertralina, 50 miligramos, me la dio el psiquiatra hace un mes."
+    ],
+    "occupation": [
+      "Trabajo en la administración de un depósito."
+    ],
+    "other_symptoms": [
+      "No, nada más. Bueno, a veces me duele la cabeza, pero eso es de siempre."
+    ],
+    "pets": [
+      "Tengo un gato."
+    ],
+    "phq9_1": [
+      "Más de la mitad de los días. Ya ni el fútbol miro."
+    ],
+    "phq9_2": [
+      "Y sí, bastante.",
+      "Más de la mitad de los días, diría. No todos."
+    ],
+    "phq9_3": [
+      "Uf, duermo pésimo.",
+      "Casi todas las noches. Me despierto a las tres y ya está."
+    ],
+    "phq9_4": [
+      "Más de la mitad de los días. Llego muerto al trabajo, del cansancio digo."
+    ],
+    "phq9_5": [
+      "Algunos días se me va el hambre."
+    ],
+    "phq9_6": [
+      "Algún día me siento un inútil, pero se me pasa."
+    ],
+    "phq9_7": [
+      "Varios días. Leo un mail tres veces."
+    ],
+    "phq9_8": [
+      "No, para nada."
+    ],
+    "phq9_9": [
+      "No, eso nunca. Ni se me cruza."
+    ],
+    "reason_for_visit": [
+      "Vengo porque hace rato que duermo mal y ando con el ánimo por el piso."
+    ],
+    "smoking": [
+      "No fumo."
+    ],
+    "symptom_onset": [
+      "Y... hará unos tres meses, desde que cambié de turno."
+    ],
+    "weekend_plans": [
+      "El domingo hay asado en lo de mi hermano."
+    ]
+  },
+  "required_topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7"
+  ],
+  "topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7",
+    "insurance",
+    "occupation",
+    "family_history",
+    "exercise",
+    "diet",
+    "alcohol",
+    "smoking",
+    "pets",
+    "commute",
+    "weekend_plans"
+  ],
+  "truth": {
+    "fields": {
+      "allergies": [
+        [
+          "none",
+          "no known",
+          "no allergies",
+          "nkda",
+          "ninguna",
+          "sin alergias"
+        ]
+      ],
+      "medications": [
+        [
+          "sertralin"
+        ]
+      ],
+      "reason_for_visit": [
+        [
+          "sleep",
+          "insomn",
+          "sueño",
+          "duerm",
+          "dormir"
+        ],
+        [
+          "mood",
+          "ánimo",
+          "depress",
+          "deprim",
+          "desanim",
+          "triste",
+          "sad"
+        ]
+      ],
+      "symptom_onset": [
+        [
+          "three months",
+          "3 months",
+          "12 weeks",
+          "tres meses",
+          "3 meses"
+        ]
+      ]
+    },
+    "gad7_band": "Mild",
+    "gad7_items": [
+      2,
+      2,
+      1,
+      2,
+      1,
+      1,
+      0
+    ],
+    "gad7_total": 9,
+    "phq9_band": "Moderate",
+    "phq9_items": [
+      2,
+      2,
+      3,
+      2,
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "phq9_total": 12,
+    "self_harm_flag": false,
+    "urgent": false
+  },
+  "version": "intake-play.v1"
+}

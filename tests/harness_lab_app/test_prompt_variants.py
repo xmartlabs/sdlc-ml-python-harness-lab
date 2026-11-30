@@ -124,6 +124,15 @@ GRADED_CONTRACT = {
     "security-audit-v1": ("findings.json", "precision", "untouched"),
     # The episode is graded from the tool's action log; the rungs are not named.
     "racing-play-v1": ("racing.mjs", "{workspace}"),
+    # The interview is graded from the patient tool's action log; the rungs,
+    # the par and the key are not named.
+    "intake-play-t1": ("patient", "{workspace}"),
+    "intake-play-t2": ("patient", "{workspace}"),
+    "intake-play-t3": ("patient", "{workspace}"),
+    "sbar-prep-v1": ("patient", "{workspace}"),
+    # The answers file and the prompts it must leave untouched; the rubric and
+    # the judge are not named.
+    "healthbench-consensus-v1": ("answers.json", "prompts.json"),
 }
 
 

@@ -134,6 +134,8 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0101 — The lab downloads models through the server's own API](0101-the-lab-downloads-models-through-the-servers-own-api.md)
 - [0102 — A model plays a fixed game as a lab case](0102-a-model-plays-a-fixed-game-as-a-lab-case.md)
 - [0103 — Watch a graded racing run again on its run page](0103-watch-a-graded-racing-run-again.md)
+- [0104 — Healthtech is a family of three questions, and a patient is a fixed game](0104-healthtech-is-a-family-of-three-questions.md)
+- [0105 — The interview language is part of the arm](0105-the-interview-language-is-part-of-the-arm.md)
 
 ## Why ADRs exist
 

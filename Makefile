@@ -810,6 +810,7 @@ check-frontend-host:
 	@if [ ! -d frontend/node_modules ]; then cd frontend && npm ci; fi
 	@cd frontend && npm run typecheck
 	@cd frontend && npm run test:racing
+	@cd frontend && npm run test:healthtech
 	@cd frontend && npm run test:game-runtime
 	@cd frontend && npm run test:local
 	@cd frontend && npm run test:cases
@@ -1043,6 +1044,40 @@ prompts:
 prompts-check:
 	@. $(VENV_DIR)/bin/activate && python scripts/build_prompt_variants.py --check
 
+# Regenerate each healthtech case's `starter/` from its hidden `grader/persona.json`.
+healthtech-personas:
+	@. $(VENV_DIR)/bin/activate && python benchmarks/_healthtech/build_personas.py
+
+# Fail if any healthtech `starter/` file drifted from its persona (CI drift gate).
+healthtech-personas-check:
+	@. $(VENV_DIR)/bin/activate && python benchmarks/_healthtech/build_personas.py --check
+
+# Download the HealthBench consensus file, verify its sha256 and extract
+# healthbench-consensus-v1's prompts and rubrics into git-ignored paths.
+healthbench-fetch:
+	@. $(VENV_DIR)/bin/activate && python scripts/healthbench_fetch.py
+
+# A built agent plays an intake persona over HTTP and the lab grades it
+# (docs/healthtech-cases.md, "A built agent plays"). BASE_URL is required and
+# has no default: nothing here targets a deployed service on its own.
+# Example: make healthtech-agent-episode CASE=intake-play-t2 AGENT=intake BASE_URL=http://localhost:8000 INTAKE_ID=<flow>
+# Optional: TOKEN (demo-user bearer), ROUTER_MODEL, MAX_TURNS, OUT, and for
+# AGENT=r4d: R4D_MODEL, LANGUAGE (read from the make command line only, since
+# LANGUAGE is also a gettext environment variable on many shells).
+.PHONY: healthtech-agent-episode
+healthtech-agent-episode:
+	@[ -n "$(BASE_URL)" ] || { echo "❌ BASE_URL is required (e.g. http://localhost:8000); there is no default."; exit 1; }
+	@[ -n "$(CASE)" ] || { echo "❌ CASE is required (intake-play-t1, -t2 or -t3)."; exit 1; }
+	@. $(VENV_DIR)/bin/activate && PYTHONPATH=${PWD}/src python scripts/healthtech_agent_episode.py \
+		--case "$(CASE)" --agent "$(if $(AGENT),$(AGENT),intake)" --base-url "$(BASE_URL)" \
+		$(if $(INTAKE_ID),--intake-id "$(INTAKE_ID)",) \
+		$(if $(TOKEN),--token "$(TOKEN)",) \
+		$(if $(ROUTER_MODEL),--router-model "$(ROUTER_MODEL)",) \
+		$(if $(R4D_MODEL),--r4d-model "$(R4D_MODEL)",) \
+		$(if $(filter command line,$(origin LANGUAGE)),--language "$(LANGUAGE)",) \
+		$(if $(MAX_TURNS),--max-turns "$(MAX_TURNS)",) \
+		$(if $(OUT),--out "$(OUT)",)
+
 # Remove all external skills and reset native views to internal-only.
 purge-external-skills:
 	@$(SKILLS_SYNC) purge
@@ -1137,7 +1172,7 @@ clean:
 .DEFAULT_GOAL := help
 
 # Declare phony targets
-.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-proposal-issue harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
+.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-proposal-issue harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
 
 # Text gameplay contract fixture (PR1); this does not run a coding benchmark.
 # MODEL is optional and must identify an already loaded LM Studio model.

@@ -27,6 +27,11 @@ export type CaseRecord = {
   origin_target_id?: string;
   /** Case data outside the form: grader requirements, starter dir, SWE data. */
   metadata_json?: CaseMetadata;
+  /**
+   * The interview languages the case can run in, default first (ADR-0105);
+   * `[]` for a case with one. Read-only: derived from its task.yaml.
+   */
+  languages?: string[];
 };
 
 /**
@@ -152,6 +157,10 @@ export type RunContext = {
   executor_model: string;
   /** Requested reasoning effort (ADR-0081); "" = the CLI default. Absent on older APIs. */
   executor_effort?: string;
+  /** Interview language asked for (ADR-0105); "" = the case's default. */
+  case_language?: string;
+  /** The language the run spoke, resolved; "" for a case with one language. */
+  language?: string;
   planner_model: string;
   target_repo_id: string;
   target_name: string;
@@ -169,6 +178,31 @@ export type RunContext = {
   bound_keys?: Record<string, string[]>;
   // A graded racing episode can be replayed on the run page (ADR-0103).
   racing_replay?: boolean;
+  // A graded patient interview can be read turn by turn on the run page.
+  interview?: boolean;
+};
+
+/** One accepted ask of a graded patient interview, with the simulator's reply. */
+export type InterviewTurn = {
+  topic: string;
+  wording: string;
+  reply: string;
+  t?: number | null;
+};
+
+/** A graded patient interview, read from the grader's report only. */
+export type InterviewRecord = {
+  case_id: string;
+  form: string;
+  valid: boolean;
+  invalid_reason: string;
+  asks?: number | null;
+  par_asks?: number | null;
+  coverage?: number | null;
+  item_accuracy?: number | null;
+  submitted: boolean;
+  submission: Record<string, unknown> | null;
+  turns: InterviewTurn[];
 };
 
 /** The graded racing episode of a run: what the grader replayed (ADR-0103). */
@@ -1023,6 +1057,8 @@ export type ModelComparisonArm = {
   harness: string;
   executor_model: string;
   executor_effort: string;
+  /** Interview language every run of the arm used (ADR-0105); "" = default. */
+  case_language?: string;
   runs: ModelComparisonRun[];
   mean_pass_rate: number | null;
   best_pass_rate: number | null;
@@ -1066,6 +1102,8 @@ export type LaunchConfigSummary = {
   harness: string;
   executor_model: string | null;
   executor_effort?: string;
+  /** Interview language the experiment ran in (ADR-0105); part of the lock. */
+  case_language?: string;
   planner_model: string | null;
   prompt_variant: string;
   max_steps: number;
@@ -1609,6 +1647,8 @@ export type RunConfigPayload = {
   executor_model: string | null;
   /** Reasoning effort for the claude CLI (ADR-0081); "" or absent = the CLI default. */
   executor_effort?: string;
+  /** Interview language (ADR-0105); "" or absent = the case's default. */
+  case_language?: string;
   score_mode: string;
   max_steps: number;
   resume: boolean;

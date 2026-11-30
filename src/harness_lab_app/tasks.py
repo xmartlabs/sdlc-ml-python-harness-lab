@@ -26,6 +26,7 @@ from sqlmodel import Session, select
 from harness_lab_app import llm_transport, run_failures
 from harness_lab_app.adhoc_service import is_adhoc_id
 from harness_lab_app.audit_service import AuditService
+from harness_lab_app.case_language import resolve_language
 from harness_lab_app.case_profile import (
     CaseProfileError,
     agent_hidden_for,
@@ -129,6 +130,7 @@ def _config_payload(session: Session, run: Run) -> RunConfigCreate:
         planner_model=config.planner_model,
         executor_model=config.executor_model,
         executor_effort=config.executor_effort,
+        case_language=config.case_language,
         score_mode=config.score_mode,
         max_steps=config.max_steps,
         resume=config.resume,
@@ -278,6 +280,7 @@ def _write_case_spec(
     parent_run_id: str | None = None,
     target: dict[str, Any] | None = None,
     harness_source: str = "lab_root",
+    case_language: str = "",
 ) -> None:
     """Stage the case, as the DB holds it, for the DB-blind runner container.
 
@@ -366,6 +369,17 @@ def _write_case_spec(
             # (ADR-0087).
             "deliverable": meta.get("deliverable", ""),
         }
+        # The interview language (ADR-0105): the one asked for, else the
+        # case's default, with the starter of that language. The case's grader
+        # reads `language` from this file to pick the persona. A case with one
+        # language gets no key at all: this file is hashed as the run's case,
+        # and a key every case gained would re-bin every arm in the lab.
+        # Raises for a language the case no longer offers, which fails the run
+        # rather than interviewing in a language nobody chose.
+        language, language_dir = resolve_language(case, case_language)
+        if language:
+            spec["language"] = language
+            spec["starter_dir"] = language_dir
     if target:
         # An external target repository (ADR-0029). Carried alongside the case
         # rather than inside it: the case describes the task, the target
@@ -1100,6 +1114,7 @@ def _execute_pending_run(
             parent_run_id=run.parent_run_id,
             target=_target_spec(session, run),
             harness_source=str(config_payload.harness_source),
+            case_language=config_payload.case_language,
         )
         # Pro lane only: image-based provisioning needs docker, which the
         # runner lacks — do it here before the container starts. Skipped for

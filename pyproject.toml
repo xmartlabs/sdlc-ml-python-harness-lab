@@ -70,6 +70,9 @@ extend-exclude = [
     # rewrite them and invalidate the answer key's line anchors. `grader/fixed/`
     # is the grader's corrected copy of a starter, kept in the starter's shape.
     "benchmarks/*/starter",
+    # A case offered in several languages has one starter per extra language
+    # (`starter-<lang>`, ADR-0105), the same fixture in another language.
+    "benchmarks/*/starter-*",
     "benchmarks/*/grader/fixed",
 ]
 
@@ -124,6 +127,15 @@ unfixable = []
 # A case's grader is a CLI too: its PASS/FAIL line is what validation records
 # as the check's detail (ADR-0078).
 "benchmarks/*/grader/*.py" = ["T201"]
+# The patient tool is a CLI: its stdout is the agent-facing reply/submission
+# contract (ADR-0102 pattern for a shell tool run inside a workspace).
+"benchmarks/_healthtech/patient.py" = ["T201"]
+# The persona-to-starter builder is a CLI too: its stdout is the `make
+# healthtech-personas(-check)` progress/drift report.
+"benchmarks/_healthtech/build_personas.py" = ["T201"]
+# The shared healthtech grader prints the PASS/FAIL line each case grade.py
+# returns, as every case grader does (ADR-0078).
+"benchmarks/_healthtech/grade_common.py" = ["T201"]
 
 [tool.ruff.lint.isort]
 # Black-compatible configuration.

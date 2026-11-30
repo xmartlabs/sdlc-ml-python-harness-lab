@@ -7,19 +7,23 @@
 // `node --test` covers it without a browser.
 //
 // The first rule that matches wins:
+//   healthcare, not a web UI case   → healthtech (same rule as healthtech.mjs)
 //   play                            → gameplay (the model plays a fixed game)
 //   3d or godot                     → game_3d  (builds a game in its own image)
 //   code-review or audit            → review   (reads and reports, changes nothing)
 //   anything else, SWE-bench too    → code
 
+import { isHealthtech } from "./healthtech.mjs";
+
 /** The groups, in the order the step shows them. */
-export const CASE_GROUPS = ["code", "review", "game_3d", "gameplay"];
+export const CASE_GROUPS = ["code", "review", "game_3d", "gameplay", "healthtech"];
 
 const REVIEW_TAGS = ["code-review", "audit"];
 
 /** The group of one case, from its tags. */
 export function caseGroup(item) {
   const tags = new Set(item?.tags ?? []);
+  if (isHealthtech(item)) return "healthtech";
   if (tags.has("play")) return "gameplay";
   if (tags.has("3d") || tags.has("godot")) return "game_3d";
   if (REVIEW_TAGS.some((tag) => tags.has(tag))) return "review";

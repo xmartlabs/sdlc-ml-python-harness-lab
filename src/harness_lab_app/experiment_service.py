@@ -54,6 +54,9 @@ CONDITION_FIELDS = frozenset(
         # Reasoning effort (ADR-0081): the same model at two effort levels is
         # two arms, so an experiment may vary it like any other axis.
         "executor_effort",
+        # The interview language (ADR-0105): the same case in another language
+        # is another measurement, so an arm may fix it like the model.
+        "case_language",
         "planner_model",
         "target_repo_id",
         "target_ref",
@@ -335,6 +338,16 @@ def validate_design(
                 "effort is part of the model's setting. These conditions vary "
                 "executor_effort, so harness and effort effects are confounded. "
                 "Hold the effort fixed across arms, or compare effort levels in "
+                "mode 'subject_validation' or 'discovery'."
+            )
+        if "case_language" in varying:
+            # The language is part of what the case measures (ADR-0105):
+            # colloquial Rioplatense Spanish is part of t2/t3's difficulty.
+            raise ExperimentDesignError(
+                "Mode 'harness_evaluation' holds the case fixed, and the interview "
+                "language is part of the case. These conditions vary "
+                "case_language, so harness and language effects are confounded. "
+                "Hold the language fixed across arms, or compare languages in "
                 "mode 'subject_validation' or 'discovery'."
             )
         harness_axes = varying & {
@@ -1436,6 +1449,10 @@ class ExperimentService:
         # Effort (ADR-0081): two levels under one name are two measurements.
         # Historical rows hold "", which is what a relaunch without one sends.
         "executor_effort",
+        # The interview language (ADR-0105). "" (the case's default) and the
+        # default spelled out are kept apart, as given: a relaunch sends what
+        # the first launch did, which `launch_config` reports.
+        "case_language",
         "planner_model",
         "prompt_variant",
         "max_steps",
@@ -1500,6 +1517,7 @@ class ExperimentService:
                 "harness": config.harness,
                 "executor_model": config.executor_model,
                 "executor_effort": config.executor_effort,
+                "case_language": config.case_language,
                 "planner_model": config.planner_model,
                 "prompt_variant": config.prompt_variant,
                 "max_steps": config.max_steps,

@@ -16,6 +16,15 @@ from harness_lab_app.evaluation import (
     owned_definitions,
     run_profile,
 )
+from harness_lab_app.healthbench import (
+    CASE_ID as HEALTHBENCH_CASE_ID,
+    load_inputs as load_healthbench_inputs,
+    reference_dir as healthbench_reference_dir,
+)
+from harness_lab_app.intake_play import (
+    CASE_IDS as INTAKE_CASE_IDS,
+    load_intake_grade,
+)
 from harness_lab_app.models import Audit, HarnessSource, Score, Validation
 from harness_lab_app.racing_play import (
     CASE_ID as RACING_CASE_ID,
@@ -239,6 +248,20 @@ class ScoreService:
             skills_under_test=tuple(sorted(under_test)),
             racing_grade=(
                 load_racing_grade(run_dir) if config.case_id == RACING_CASE_ID else None
+            ),
+            intake_grade=(
+                load_intake_grade(run_dir)
+                if config.case_id in INTAKE_CASE_IDS
+                else None
+            ),
+            healthbench_inputs=(
+                load_healthbench_inputs(
+                    config.case_id,
+                    run_dir,
+                    healthbench_reference_dir(get_settings().repo_root),
+                )
+                if config.case_id == HEALTHBENCH_CASE_ID
+                else None
             ),
         )
 

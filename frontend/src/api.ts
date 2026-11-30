@@ -99,6 +99,7 @@ import type {
   SessionState,
   RunContext,
   RacingReplayRecord,
+  InterviewRecord,
   RunEventRecord,
   RetryMode,
   RetryOptions,
@@ -385,6 +386,7 @@ export const api = {
   getRunContext: (runId: string) => request<RunContext>(`/api/runs/${runId}/context`),
   getRacingReplay: (runId: string) =>
     request<RacingReplayRecord>(`/api/runs/${runId}/racing-replay`),
+  getInterview: (runId: string) => request<InterviewRecord>(`/api/runs/${runId}/interview`),
   getAttention: () => request<AttentionFeed>("/api/attention"),
   getEvidenceSummary: () => request<EvidenceSummary>("/api/evidence-summary"),
   listExperiments: () => request<ExperimentRecord[]>("/api/experiments"),
@@ -477,6 +479,8 @@ export const api = {
     harness?: "claude" | "opencode" | "codex" | "gemini" | "antigravity_cli";
     /** Reasoning effort pinned in every arm (ADR-0081); "" = the CLI default. */
     effort?: string;
+    /** Interview language pinned in every arm (ADR-0105); "" = the case's default. */
+    case_language?: string;
   }) =>
     request<{ family_id: string; experiments: (ExperimentRecord & { warnings?: string[] })[] }>(
       "/api/experiments/harness-levels",

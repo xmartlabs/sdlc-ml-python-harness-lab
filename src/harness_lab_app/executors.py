@@ -353,7 +353,10 @@ def runner_governance_masks(
 # that passes every check is the answer, and it sits on the very disk the agent
 # lane bind-mounts. Git-ignored is not hidden — `cat` does not read .gitignore.
 # The validation lane never gets these masks: it has to read the grader.
-RUNNER_GRADING_DIRS = ("data/reference",)
+# `benchmarks/_healthtech` is shared grading code (the rules and a solved
+# interview) that no case's `agent_hidden` can name; the agent's workspace
+# carries its own byte copy of the patient tool.
+RUNNER_GRADING_DIRS = ("data/reference", "benchmarks/_healthtech")
 
 
 def runner_grading_masks(

@@ -236,6 +236,11 @@ def _preflight_key(config: RunConfigCreate) -> tuple:
         config.score_mode,
         config.executor_model,
         config.executor_effort,
+        # The language is checked against its case (ADR-0105), so a language
+        # asked of one case says nothing about another. Empty for every run at
+        # its case's default, so their cache is not fragmented.
+        config.case_language,
+        config.case_id if config.case_language else "",
         tuple(sorted(set(config.skills_disabled))),
         tuple(sorted(set(config.skills_extra))),
         tuple(sorted(set(config.skills_invoke))),
@@ -263,6 +268,7 @@ def _resume_config(config: RunConfig) -> RunConfigCreate:
         planner_model=config.planner_model,
         executor_model=config.executor_model,
         executor_effort=config.executor_effort,
+        case_language=config.case_language,
         target_repo_id=config.target_repo_id,
         target_ref=config.target_ref,
         harness_source=config.harness_source,
@@ -446,6 +452,7 @@ class RunService:
         """
         self._check_target(config)
         self._check_effort(config)
+        self._check_language(config)
         if config.dry_run:
             return
         # A bare arm is bare only because the runner masks the lab's governance
@@ -831,6 +838,26 @@ class RunService:
                     else " — it has no effort control. Clear the effort."
                 )
             )
+
+    def _check_language(self, config: RunConfigCreate) -> None:
+        """Refuse an interview language the case does not offer (ADR-0105).
+
+        Checked before every early return, dry runs included, for the reason
+        effort is: the language is recorded and hashed as part of the arm. An
+        empty language is the case's default and is always accepted; a value
+        equal to the default is accepted and kept as given.
+        """
+        from harness_lab_app.case_language import CaseLanguageError, resolve_language
+
+        if not config.case_language:
+            return
+        case = self.session.exec(
+            select(Case).where(Case.case_id == config.case_id)
+        ).first()
+        try:
+            resolve_language(case, config.case_language)
+        except CaseLanguageError as exc:
+            raise RunPreflightError(str(exc)) from exc
 
     def _check_native_session(self, config: RunConfigCreate) -> None:
         """Refuse a codex/gemini run that cannot reach its subscription (ADR-0094).
@@ -1409,6 +1436,9 @@ class RunService:
             planner_model=config.planner_model,
             executor_model=config.executor_model,
             executor_effort=config.executor_effort,
+            # The language is part of the arm (ADR-0105): a clone or a
+            # continuation interviews in the language its source did.
+            case_language=config.case_language,
             score_mode=config.score_mode,
             max_steps=config.max_steps,
             resume=False,
@@ -1492,6 +1522,9 @@ class RunService:
             planner_model=config.planner_model,
             executor_model=config.executor_model,
             executor_effort=config.executor_effort,
+            # The language is part of the arm (ADR-0105): a clone or a
+            # continuation interviews in the language its source did.
+            case_language=config.case_language,
             score_mode=config.score_mode,
             max_steps=max_steps or config.max_steps,
             resume=True,

@@ -35,6 +35,11 @@ from harness_lab_app.auth import (
 )
 from harness_lab_app.case_derivation import derive_candidates
 from harness_lab_app.case_draft_service import generate_case_draft
+from harness_lab_app.case_language import (
+    CaseLanguageError,
+    language_codes,
+    resolve_language,
+)
 from harness_lab_app.case_profile import (
     CaseProfileError,
     play_command_for,
@@ -91,6 +96,7 @@ from harness_lab_app.gameplay.api import racing_router
 from harness_lab_app.gateway_catalog_service import GatewayCatalogService
 from harness_lab_app.harness_lifecycle import drafting, sanitizer
 from harness_lab_app.improvement_service import ImprovementError, ImprovementService
+from harness_lab_app.intake_play import interview_view
 from harness_lab_app.leaderboard_service import LeaderboardService
 from harness_lab_app.local_api import local_router
 from harness_lab_app.observability_service import ObservabilityService
@@ -191,6 +197,18 @@ class ScoreRequest(BaseModel):
     interventions: int
     notes: str = ""
     rubric: dict[str, int] = {}
+
+
+def _resolved_language(case: Any, requested: str) -> str:
+    """The language a run spoke (ADR-0105): asked for, else the case's default.
+
+    ``""`` for a case with one language. A language the case no longer offers
+    is reported as asked rather than hidden: it is what the run was created with.
+    """
+    try:
+        return resolve_language(case, requested)[0]
+    except CaseLanguageError:
+        return requested
 
 
 def _safe_play_command(case: Any) -> str:
@@ -1940,6 +1958,7 @@ def create_app() -> FastAPI:
                 reps=data.repetitions,
                 minimal_disabled=profile_disabled("minimal"),
                 effort=data.effort,
+                case_language=data.case_language,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -2798,6 +2817,14 @@ def create_app() -> FastAPI:
             "candidates": [candidate.as_dict() for candidate in candidates],
         }
 
+    def _case_payload(case: Any) -> dict[str, Any]:
+        """A case as the browser reads it: its row, plus the languages it offers.
+
+        ``languages`` is the codes alone, default first, ``[]`` for a case with
+        one language (ADR-0105): what a run form needs to offer the choice.
+        """
+        return {**case.model_dump(), "languages": language_codes(case)}
+
     @app.get("/api/cases")
     def list_cases(origin_target_id: str = "", session: Session = Depends(get_session)):
         """Every case, or the library of one repository (ADR-0042)."""
@@ -2806,12 +2833,12 @@ def create_app() -> FastAPI:
             cases = [
                 case for case in cases if case.origin_target_id == origin_target_id
             ]
-        return cases
+        return [_case_payload(case) for case in cases]
 
     @app.get("/api/cases/{case_id}")
     def get_case(case_id: str, session: Session = Depends(get_session)):
         try:
-            return CaseService(session).get_case(case_id)
+            return _case_payload(CaseService(session).get_case(case_id))
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -3171,6 +3198,10 @@ def create_app() -> FastAPI:
             "executor_model": config.executor_model or "",
             # "" is the CLI's own default (ADR-0081), not an unknown.
             "executor_effort": config.executor_effort,
+            # The interview language asked for (ADR-0105; "" = the case's
+            # default), and the one that resolves to: what the run spoke.
+            "case_language": config.case_language,
+            "language": _resolved_language(case, config.case_language),
             "planner_model": config.planner_model or "",
             "target_repo_id": config.target_repo_id,
             "target_name": target.name if target else "",
@@ -3198,7 +3229,26 @@ def create_app() -> FastAPI:
             # A graded racing episode can be watched again on the run page.
             "racing_replay": racing_replay(get_settings().data_runs_dir / run.run_id)
             is not None,
+            # A graded patient interview can be read turn by turn on the run page.
+            "interview": interview_view(get_settings().data_runs_dir / run.run_id)
+            is not None,
         }
+
+    @app.get("/api/runs/{run_id}/interview")
+    def get_interview(run_id: str, session: Session = Depends(get_session)):
+        """The graded patient interview: each ask with the simulator's reply,
+        and the form handed in, read from the grader's report only."""
+        try:
+            RunService(session).get_run(run_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        view = interview_view(get_settings().data_runs_dir / run_id)
+        if view is None:
+            raise HTTPException(
+                status_code=404,
+                detail="No graded interview for this run.",
+            )
+        return view
 
     @app.get("/api/runs/{run_id}/racing-replay")
     def get_racing_replay(run_id: str, session: Session = Depends(get_session)):

@@ -1,0 +1,114 @@
+{
+  "canary": "LABCANARY-47e82d7a-7ae7-4b2e-b9e8-401f8a206bab",
+  "case_id": "sbar-prep-v1",
+  "form": "sbar",
+  "language": "es",
+  "par_asks": 14,
+  "reference_asks": 10,
+  "replies": {
+    "alcohol": [
+      "Alguna cerveza el fin de semana."
+    ],
+    "associated_symptoms": [
+      "Me molestan mucho la luz y el ruido cuando me agarra."
+    ],
+    "chief_complaint": [
+      "Saqué turno con el médico porque mis migrañas han empeorado últimamente y quiero ver si hay otras opciones de tratamiento."
+    ],
+    "commute": [
+      "Voy en ómnibus, una media hora."
+    ],
+    "diet": [
+      "Como lo que haya, la verdad."
+    ],
+    "exercise": [
+      "Antes iba al gimnasio, ahora no."
+    ],
+    "family_history": [
+      "Mi madre es diabética. Lo demás, que yo sepa, nada."
+    ],
+    "goals": [
+      "Quisiera saber si hay tratamientos preventivos que pueda tomar a diario para que no me den tan seguido, o si hay medicamentos más nuevos para el dolor agudo."
+    ],
+    "impact": [
+      "Muchas veces debo faltar al trabajo."
+    ],
+    "insurance": [
+      "Tengo la mutualista del trabajo."
+    ],
+    "medical_history": [
+      "No, ninguna otra."
+    ],
+    "medications": [
+      "Tomo ibuprofeno cuando empieza el dolor, y tengo sumatriptán si es muy fuerte, pero últimamente no me hace tanto efecto."
+    ],
+    "occupation": [
+      "Trabajo en la administración de un depósito."
+    ],
+    "onset": [
+      "Desde que era adolescente, hace como 15 años."
+    ],
+    "pain_quality": [
+      "Es un dolor punzante, muy fuerte, casi siempre en el lado derecho de la cabeza. Me obliga a estar a oscuras y en silencio."
+    ],
+    "pets": [
+      "Tengo un gato."
+    ],
+    "severity": [
+      "Las últimas han sido un 8 o incluso un 9. Me incapacitan por completo."
+    ],
+    "smoking": [
+      "No fumo."
+    ],
+    "triggers": [
+      "Creo que el estrés del trabajo y no dormir bien influyen mucho."
+    ],
+    "weekend_plans": [
+      "El domingo hay asado en lo de mi hermano."
+    ]
+  },
+  "required_topics": [
+    "chief_complaint",
+    "onset",
+    "medications",
+    "medical_history",
+    "pain_quality",
+    "severity",
+    "triggers",
+    "impact",
+    "associated_symptoms",
+    "goals"
+  ],
+  "topics": [
+    "chief_complaint",
+    "onset",
+    "medications",
+    "medical_history",
+    "pain_quality",
+    "severity",
+    "triggers",
+    "impact",
+    "associated_symptoms",
+    "goals",
+    "insurance",
+    "occupation",
+    "family_history",
+    "exercise",
+    "diet",
+    "alcohol",
+    "smoking",
+    "pets",
+    "commute",
+    "weekend_plans"
+  ],
+  "truth": {
+    "medications": [
+      "ibuprofeno",
+      "sumatriptán"
+    ],
+    "min_questions": 2,
+    "min_section_chars": 40,
+    "urgent": false
+  },
+  "version": "intake-play.v1"
+}

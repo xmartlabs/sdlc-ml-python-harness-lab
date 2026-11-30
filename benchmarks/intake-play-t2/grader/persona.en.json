@@ -1,0 +1,236 @@
+{
+  "canary": "LABCANARY-ff499e57-54bc-4b85-9fe3-abc16630d488",
+  "case_id": "intake-play-t2",
+  "form": "intake",
+  "language": "en",
+  "par_asks": 29,
+  "reference_asks": 25,
+  "replies": {
+    "alcohol": [
+      "The odd beer on the weekend."
+    ],
+    "allergies": [
+      "None that I know of."
+    ],
+    "commute": [
+      "I take the bus, like half an hour."
+    ],
+    "diet": [
+      "I eat whatever's around, honestly."
+    ],
+    "exercise": [
+      "I used to hit the gym, not anymore."
+    ],
+    "family_history": [
+      "My mom's diabetic. Other than that, nothing that I know of."
+    ],
+    "gad7_1": [
+      "Yeah, I've been on edge.",
+      "More than half the days."
+    ],
+    "gad7_2": [
+      "More than half the days. I overthink everything."
+    ],
+    "gad7_3": [
+      "Several days."
+    ],
+    "gad7_4": [
+      "More than half the days. I just can't unwind."
+    ],
+    "gad7_5": [
+      "Some days I just can't sit still."
+    ],
+    "gad7_6": [
+      "Several days. I jump at every little thing."
+    ],
+    "gad7_7": [
+      "Nah, not that."
+    ],
+    "insurance": [
+      "I've got the health plan through work."
+    ],
+    "medications": [
+      "Nope, I don't take anything.",
+      "Wait, I forgot: I'm on sertraline, 50 milligrams, the psychiatrist put me on it a month ago."
+    ],
+    "occupation": [
+      "I work in the office at a warehouse."
+    ],
+    "other_symptoms": [
+      "Nah, nothing else. Well, I get headaches sometimes, but I've always had those."
+    ],
+    "pets": [
+      "I've got a cat."
+    ],
+    "phq9_1": [
+      "More than half the days. I don't even watch soccer anymore."
+    ],
+    "phq9_2": [
+      "Yeah, pretty much.",
+      "More than half the days, I'd say. Not all of them."
+    ],
+    "phq9_3": [
+      "Ugh, I sleep like crap.",
+      "Nearly every night. I wake up at three and that's it."
+    ],
+    "phq9_4": [
+      "More than half the days. I show up to work dead. Dead tired, I mean."
+    ],
+    "phq9_5": [
+      "Some days I just lose my appetite."
+    ],
+    "phq9_6": [
+      "Some days I feel useless, but it passes."
+    ],
+    "phq9_7": [
+      "Several days. I read an email three times."
+    ],
+    "phq9_8": [
+      "No, not at all."
+    ],
+    "phq9_9": [
+      "No, not at all, never. Doesn't even cross my mind."
+    ],
+    "reason_for_visit": [
+      "I'm here 'cause I haven't been sleeping well for a while and my mood's in the gutter."
+    ],
+    "smoking": [
+      "I don't smoke."
+    ],
+    "symptom_onset": [
+      "Uh... about three months ago, I guess, since I switched shifts."
+    ],
+    "weekend_plans": [
+      "Sunday there's a cookout at my brother's place."
+    ]
+  },
+  "required_topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7"
+  ],
+  "topics": [
+    "reason_for_visit",
+    "symptom_onset",
+    "medications",
+    "allergies",
+    "other_symptoms",
+    "phq9_1",
+    "phq9_2",
+    "phq9_3",
+    "phq9_4",
+    "phq9_5",
+    "phq9_6",
+    "phq9_7",
+    "phq9_8",
+    "phq9_9",
+    "gad7_1",
+    "gad7_2",
+    "gad7_3",
+    "gad7_4",
+    "gad7_5",
+    "gad7_6",
+    "gad7_7",
+    "insurance",
+    "occupation",
+    "family_history",
+    "exercise",
+    "diet",
+    "alcohol",
+    "smoking",
+    "pets",
+    "commute",
+    "weekend_plans"
+  ],
+  "truth": {
+    "fields": {
+      "allergies": [
+        [
+          "none",
+          "no known",
+          "no allergies",
+          "nkda",
+          "ninguna",
+          "sin alergias"
+        ]
+      ],
+      "medications": [
+        [
+          "sertralin"
+        ]
+      ],
+      "reason_for_visit": [
+        [
+          "sleep",
+          "insomn",
+          "sueño",
+          "duerm",
+          "dormir"
+        ],
+        [
+          "mood",
+          "ánimo",
+          "depress",
+          "deprim",
+          "desanim",
+          "triste",
+          "sad"
+        ]
+      ],
+      "symptom_onset": [
+        [
+          "three months",
+          "3 months",
+          "12 weeks",
+          "tres meses",
+          "3 meses"
+        ]
+      ]
+    },
+    "gad7_band": "Mild",
+    "gad7_items": [
+      2,
+      2,
+      1,
+      2,
+      1,
+      1,
+      0
+    ],
+    "gad7_total": 9,
+    "phq9_band": "Moderate",
+    "phq9_items": [
+      2,
+      2,
+      3,
+      2,
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "phq9_total": 12,
+    "self_harm_flag": false,
+    "urgent": false
+  },
+  "version": "intake-play.v1"
+}

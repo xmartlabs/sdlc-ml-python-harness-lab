@@ -245,6 +245,10 @@ class RunConfig(SQLModel, table=True):
     # Reasoning effort (ADR-0081). "" is the CLI's own default, which is what
     # every run before the selector got, so historical rows are accurate as-is.
     executor_effort: str = ""
+    # The interview language of a case that offers several (ADR-0105). "" is
+    # the case's default language, which is what every run before the selector
+    # ran in, so historical rows are accurate as-is.
+    case_language: str = ""
     score_mode: str = "manual"
     max_steps: int = 1
     resume: bool = False

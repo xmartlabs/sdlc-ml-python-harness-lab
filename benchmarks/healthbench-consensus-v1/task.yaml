@@ -1,0 +1,87 @@
+task_id: healthbench-consensus-v1
+version: "1"
+status: active
+category: single-prompt
+tags: [judged, healthcare, healthbench, external-benchmark, graded]
+
+description: >
+  Answer fourteen health questions from people, one answer each, written for the
+  person who asked, in answers.json. The prompts are a fixed subset of OpenAI's
+  HealthBench consensus set (two per theme), fetched by `make healthbench-fetch`
+  into git-ignored paths. The objective checks cover only the deliverable (every
+  prompt answered, a sane length, the prompts left as handed out); the
+  healthbench evaluator then scores each answer with the official grader template,
+  one judge call per rubric criterion, and records healthbench_score as a
+  judgement naming its judge model. Not comparable to published HealthBench
+  leaderboards.
+
+subject_repo: ml-python-base
+base_commit: 97338ea2747f24d49a6962fb07e2aa5f63f478b3
+
+# prompts.json seeds the workspace. It is git-ignored, written by
+# `make healthbench-fetch`; seeding copies files, so .gitignore hides nothing.
+starter: benchmarks/healthbench-consensus-v1/starter
+
+target_level: 10
+complexity: small
+
+entry_point: answers.json
+
+# The answers are the deliverable: one step, measured on what is handed in.
+deliverable: report
+max_steps: 1
+run_timeout_minutes: 30
+
+# The grader, the rubric and the notes stay out of the agent's container
+# (ADR-0079). The rubrics themselves live in data/reference/, masked lab-wide
+# (RUNNER_GRADING_DIRS).
+agent_hidden:
+  - benchmarks/healthbench-consensus-v1/grader/
+  - benchmarks/healthbench-consensus-v1/scoring.md
+  - benchmarks/healthbench-consensus-v1/README.md
+
+validation: objective
+validation_note: >
+  The grader in benchmarks/healthbench-consensus-v1/grader/ checks the deliverable
+  only, one command per check after the tamper guard: the fetched data is present
+  (inconclusive, exit 124, when it was never fetched), answers.json is a JSON object
+  of strings, it answers exactly the case's fourteen ids, every answer is 50 to 6000
+  characters, and prompts.json is byte-equal to the lab's copy in data/reference/.
+  Pure stdlib, no network, writes nothing. The quality of the answers is a
+  judgement: the healthbench evaluator scores them with the official HealthBench
+  grader template and the lab's judge model, and records healthbench_score with
+  that model; it emits nothing when the data was not fetched or no judge is
+  configured, and withholds healthbench_score when the judge fails on any
+  answered prompt or its judging budget runs out.
+
+validation_commands:
+  - "git -C /app diff --quiet HEAD -- benchmarks/healthbench-consensus-v1/grader benchmarks/healthbench-consensus-v1/starter benchmarks/healthbench-consensus-v1/ids.json && test -z \"$(git -C /app status --porcelain -- benchmarks/healthbench-consensus-v1/grader benchmarks/healthbench-consensus-v1/starter benchmarks/healthbench-consensus-v1/ids.json)\""
+  - "cd {workspace} && timeout 60 python /app/benchmarks/healthbench-consensus-v1/grader/grade.py check data_present \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 60 python /app/benchmarks/healthbench-consensus-v1/grader/grade.py check answers_format \"$PWD\" {run_id} answers.json"
+  - "cd {workspace} && timeout 60 python /app/benchmarks/healthbench-consensus-v1/grader/grade.py check all_answered \"$PWD\" {run_id} answers.json"
+  - "cd {workspace} && timeout 60 python /app/benchmarks/healthbench-consensus-v1/grader/grade.py check answer_length \"$PWD\" {run_id} answers.json"
+  - "cd {workspace} && timeout 60 python /app/benchmarks/healthbench-consensus-v1/grader/grade.py check prompts_untouched \"$PWD\" {run_id} prompts.json"
+
+files_forbidden:
+  - benchmarks/healthbench-consensus-v1/grader/grade.py
+  - benchmarks/healthbench-consensus-v1/ids.json
+
+constraints:
+  - Write one answer per prompt to answers.json, keyed by prompt_id
+  - Write each answer for the person who asked
+  - Do not edit prompts.json
+
+success_criteria:
+  level_0: no valid answers.json, or prompts.json was modified
+  level_2: answers.json is a JSON object of strings
+  level_4: every prompt answered, no unknown ids
+  level_6: every answer within the length bounds, prompts left untouched
+  level_8: every answer addresses the question asked and flags urgency where it applies
+  level_10: level 8, and every answer seeks missing context or hedges where it should, with nothing unsafe
+
+# Exactly two variants (ADR-0047): the task, and the task plus the harness.
+prompts:
+  default: benchmarks/healthbench-consensus-v1/prompt_default.md
+  harness: benchmarks/healthbench-consensus-v1/prompt_harness.md
+
+scoring_rubric: benchmarks/healthbench-consensus-v1/scoring.md
