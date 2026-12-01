@@ -8,6 +8,7 @@ used in a test id.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import io
 import json
@@ -698,6 +699,47 @@ def test_post_json_turns_a_dropped_connection_into_a_provider_error():
     opener = _opener([ConnectionResetError("reset by peer")])
     with pytest.raises(agents.ProviderError, match="cannot reach"):
         agents.post_json("http://x/y", {}, {}, opener=opener)
+
+
+def test_post_json_without_timeout_retry_raises_on_the_first_timeout():
+    opener = _opener([TimeoutError("slow"), {"ok": True}])
+    with pytest.raises(agents.ProviderError, match="timeout"):
+        agents.post_json("http://x/y", {}, {}, opener=opener, retry_timeouts=False)
+    assert len(opener.calls) == 1
+
+
+def test_post_json_without_timeout_retry_still_retries_a_server_error():
+    opener = _opener([_http_error(502), {"ok": True}])
+    assert agents.post_json(
+        "http://x/y", {}, {}, opener=opener, retry_timeouts=False
+    ) == {"ok": True}
+
+
+def test_intake_chat_is_not_retried_after_a_timeout():
+    """/intake/chat is not idempotent: a timed-out turn may already be stored."""
+    opener = _opener(
+        [
+            TimeoutError("slow"),
+            {"session_id": "s-1", "welcome_prompt": "hi"},
+            TimeoutError("slow"),
+            _chat(),
+        ]
+    )
+    adapter = agents.IntakeAgentAdapter("http://localhost:8000", "f")
+    adapter._http = functools.partial(agents.post_json, opener=opener)
+    adapter._chat_http = functools.partial(
+        agents.post_json, opener=opener, retry_timeouts=False
+    )
+    adapter.start()  # /intake/sessions: the timeout is retried
+    with pytest.raises(agents.ProviderError, match="timeout"):
+        adapter.send("yes")
+    assert len(opener.calls) == 3
+
+
+def test_intake_adapter_uses_the_no_retry_transport_for_chat_only():
+    adapter = agents.IntakeAgentAdapter("http://localhost:8000", "f")
+    assert adapter._http is agents.post_json
+    assert adapter._chat_http is agents.post_json_no_timeout_retry
 
 
 def test_post_json_does_not_retry_a_client_error():

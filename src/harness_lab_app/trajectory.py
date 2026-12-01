@@ -181,13 +181,17 @@ def from_claude_events(lines: list[str]) -> dict[str, Any]:
                     skill_call_errors.extend(mentions)
                 else:
                     skill_calls.extend(mentions)
-                steps.append(
-                    {
-                        "index": len(steps) + 1,
-                        "tool": name,
-                        "input": _summarize_input(name, payload),
-                    }
-                )
+                step = {
+                    "index": len(steps) + 1,
+                    "tool": name,
+                    "input": _summarize_input(name, payload),
+                }
+                if name == "Bash":
+                    # The summary keeps 400 characters for a judge; the patient
+                    # call detection needs the whole command, or a long form
+                    # written before `patient submit` hides the submit.
+                    step["command"] = str(payload.get("command") or "")
+                steps.append(step)
     return {
         "steps": steps,
         "final_output": final_output,
@@ -291,12 +295,16 @@ def build(
     # corrected retry would read as a log/call mismatch.
     refused_steps = set(parsed.get("refused_steps") or [])
     patient_step_commands = [
-        step["input"]
+        step.get("command", step["input"])
         for step in parsed["steps"]
         if step["tool"] == "Bash"
-        and is_patient_step(step["input"])
+        and is_patient_step(step.get("command", step["input"]))
         and step["index"] not in refused_steps
     ]
+    # The full command was only for that detection; the stored steps keep
+    # the summarized input.
+    for step in parsed["steps"]:
+        step.pop("command", None)
     steps, truncated = _clip(parsed["steps"])
     tools_called: list[str] = []
     for step in parsed["steps"]:

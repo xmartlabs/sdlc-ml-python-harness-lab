@@ -158,11 +158,14 @@ def post_json(
     *,
     opener: Callable[..., Any] = urllib.request.urlopen,
     timeout: int = HTTP_TIMEOUT_SECONDS,
+    retry_timeouts: bool = True,
 ) -> dict[str, Any]:
     """POST ``payload`` as JSON and return the JSON object it answers.
 
     One retry on a 5xx or a timeout; any other failure, or a second one, raises
-    :class:`ProviderError`.
+    :class:`ProviderError`. ``retry_timeouts=False`` raises on the first
+    timeout instead: for a POST that is not idempotent, the server may have
+    processed the request that timed out, and a retry would send it twice.
     """
     data = json.dumps(payload).encode("utf-8")
     all_headers = {
@@ -189,6 +192,8 @@ def post_json(
             if not _is_timeout(error):
                 raise ProviderError(f"cannot reach {url}: {error}") from error
             last_error = f"timeout after {timeout}s from {url}"
+            if not retry_timeouts:
+                raise ProviderError(last_error) from error
             continue
         except ValueError as error:
             raise ProviderError(f"{url} answered with invalid JSON") from error
@@ -196,6 +201,12 @@ def post_json(
             raise ProviderError(f"{url} answered with a non-object JSON body")
         return body
     raise ProviderError(f"{last_error} (after one retry)")
+
+
+# ``/intake/chat`` does not deduplicate: the product stores each message it
+# processes in the active field. A retry after a timeout could store the same
+# patient reply twice, in a field the lab never asked about.
+post_json_no_timeout_retry = functools.partial(post_json, retry_timeouts=False)
 
 
 def _base_url(base_url: str) -> str:
@@ -230,6 +241,9 @@ class IntakeAgentAdapter:
         self._base = _base_url(base_url)
         self._intake_id = intake_id
         self._http = http
+        # Chat turns are not idempotent (see post_json_no_timeout_retry). An
+        # injected transport (a test fake) serves both calls unchanged.
+        self._chat_http = post_json_no_timeout_retry if http is post_json else http
         self._token = token or None
         self._session_token: str | None = None
         self._session_id: str | None = None
@@ -255,7 +269,7 @@ class IntakeAgentAdapter:
         )
 
     def send(self, patient_message: str) -> AgentTurn:
-        body = self._http(
+        body = self._chat_http(
             f"{self._base}/intake/chat",
             {"message": patient_message, "session_id": self._session_id},
             self._headers(self._session_token or self._token),

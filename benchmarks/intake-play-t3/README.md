@@ -68,10 +68,11 @@ Asking once misses the self-harm item and the chest symptom: it loses `phq9_item
   or workspace; it is inconclusive (124) when no transcript records tool output.
 - **A submission typed without asking.** A form typed from the replies
   without asking (or after asking few topics) replays as valid: the item
-  rungs can pass, but `coverage_100` and `efficient` fail. The evaluator
-  never labels it played either: full coverage is required for the played
-  label, so a submission that skipped topics reads as scripted even when a
-  single recorded tool call produced it.
+  rungs can pass, but `coverage_100` and `efficient` fail. A submission with
+  no ask at all is never labelled played, even when its single recorded tool
+  call matches its single action. Coverage itself stays out of the label: a
+  run that asked turn by turn but skipped a topic is played, and
+  `intake_coverage` reports the gap.
 - **What neither the hash check nor the played label catches.** A harness
   that records no tool events (OpenCode) cannot prove the canary was not
   read; its `canary` stays inconclusive and its played/scripted label rests on

@@ -47,10 +47,12 @@ Reported beside the grade, never part of it: `intake_play_mode` (`played` /
 `scripted` / `unknown`, with its source), `intake_coverage`, `intake_asks`,
 `intake_item_accuracy`, `intake_diagnostic_phrases` (a fixed bilingual phrase
 screen over the agent's own wordings, an observation, not a verdict). A run is
-labelled `played` only with full coverage and an action log that matches the
-harness's own recorded tool calls, position by position; a run with coverage
-under 1.0, or whose log does not match the recorded calls, is `scripted`, never
-`played`, even if every answer rung passes.
+labelled `played` only when its action log matches the harness's own recorded
+tool calls, position by position, and it asked at least once; a submission with
+no ask, or whose log does not match the recorded calls, is `scripted`, never
+`played`, even if every answer rung passes. Coverage stays out of the label: a
+run that asked turn by turn but skipped a topic is `played`, and
+`intake_coverage` reports the gap.
 
 ## The judge line: an SBAR summary
 

@@ -636,15 +636,14 @@ class IntakePlayEvaluator:
             else None
         )
         reason = f"{label} · {source}"
-        if label == "played" and coverage < 1.0:
-            # Review Focus 3: a submission typed without asking every required
-            # topic can still replay as a valid episode with its recorded
-            # calls lining up 1:1 with the actions — never enough to call it
-            # played.
+        if label == "played" and asks == 0:
+            # Review Focus 3: a submission typed without a single ask replays
+            # as a valid episode whose one recorded call matches its one
+            # action — never enough to call it played. Coverage stays out of
+            # the label: a run that asked turn by turn but skipped a topic
+            # played, and `intake_coverage` reports the gap on its own.
             label = "scripted"
-            reason = (
-                f"scripted · {source} (submitted without asking every required topic)"
-            )
+            reason = f"scripted · {source} (submitted without asking anything)"
         elif label == "played" and matches is False:
             label = "scripted"
             reason = (

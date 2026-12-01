@@ -19,12 +19,13 @@ if TYPE_CHECKING:
 
 # `./patient ask ...`, `patient submit ...`, `python patient.py ask ...`, after
 # `cd ... &&` or inside `bash -lc '...'` — but not as an argument to
-# echo/printf/cat.
+# echo/printf/cat. The echo check stops at a line break: a `cat > form.json <<EOF`
+# heredoc followed, lines later, by `./patient submit` is a real call.
 PATIENT_STEP_RE = re.compile(
     r"(?:^|[;&|(\"']|\bpython3?\s+|\s)(?:\S*/)?patient(?:\.py)?\s+(?:ask|submit)\b"
 )
 _ECHO_RE = re.compile(
-    r"(?:^|[;&|]\s*)(?:echo|printf|cat)\b[^;&|]*patient(?:\.py)?\s+(?:ask|submit)"
+    r"(?:^|[;&|]\s*)(?:echo|printf|cat)\b[^;&|\n]*patient(?:\.py)?\s+(?:ask|submit)"
 )
 # The topic of one `patient ask <topic> ...` call, or a bare `patient submit`:
 # the regex fallback for a command `shlex` cannot split (an unbalanced quote).

@@ -57,6 +57,11 @@ def _steady(count: int, gap_ms: int) -> list[int]:
         ("echo patient submit '{}'", False),
         ("printf 'patient ask reason_for_visit'", False),
         ("cat notes.txt # patient submit", False),
+        (
+            "cat > form.json <<'EOF'\n{\"a\": 1}\nEOF\n"
+            './patient submit "$(cat form.json)"',
+            True,
+        ),
         ("ls", False),
         ("./race step '{}'", False),
     ],
@@ -107,15 +112,27 @@ def test_played_needs_one_recorded_call_per_action() -> None:
     assert scores["intake_play_mode"].reason == "played · events"
 
 
-def test_submission_without_asking_every_topic_is_never_played() -> None:
+def test_a_turn_by_turn_run_that_skipped_a_topic_is_still_played() -> None:
+    """Coverage is reported by `intake_coverage`, not folded into the mode."""
+    commands = [*_ask_commands(20), "patient submit '{}'"]
+    trajectory = trajectory_module.build(event_lines=_bash_events(commands))
+    grade = _grade(
+        asks=20, asked_topics=_topics(20), coverage=0.95, calls=_steady(21, 5000)
+    )
+    context = EvaluationContext(run_id="r", trajectory=trajectory, intake_grade=grade)
+    scores = {s.name: s for s in EVALUATORS["intake_play"].evaluate(context)}
+    assert scores["intake_play_mode"].value == "played"
+    assert scores["intake_coverage"].value == pytest.approx(0.95)
+
+
+def test_submission_without_asking_is_never_played() -> None:
     """Review Focus 3: a submission typed without asking is never labelled played.
 
     The agent issues exactly one recorded `patient submit` call and nothing
     else (zero asks), yet the grade still reports it as a valid, submitted
     episode with the single recorded call matching the single action
-    one-for-one. Without the coverage guard this reads as "played"; the
-    guard must catch it on coverage alone, with events and with no
-    trajectory at all (timing).
+    one-for-one. Without the zero-asks guard this reads as "played"; the
+    guard must catch it with events and with no trajectory at all (timing).
     """
     commands = ["./patient submit '{}'"]
     grade = _grade(asks=0, asked_topics=[], coverage=0.0, calls=[0])
@@ -321,3 +338,21 @@ def test_an_accepted_extra_ask_still_downgrades() -> None:
     calls.append(("./patient submit '{}'", {}))
     trajectory = trajectory_module.build(event_lines=_bash_events_with_results(calls))
     assert _mode(trajectory, _grade(calls=_steady(22, 5000))) != "played"
+
+
+def test_a_submit_after_a_long_heredoc_form_is_a_recorded_call() -> None:
+    """A form written with `cat <<EOF` before the submit, longer than the 400
+    characters the trajectory keeps for a judge, still counts as the submit."""
+    form = "\n".join(f'  "field_{i}": "value {i}",' for i in range(40))
+    submit = (
+        f"cat > form.json <<'EOF'\n{{\n{form}\n}}\nEOF\n"
+        './patient submit "$(cat form.json)"'
+    )
+    assert len(submit) > 400
+    commands = [*_ask_commands(21), submit]
+    trajectory = trajectory_module.build(event_lines=_bash_events(commands))
+    assert trajectory is not None
+    assert trajectory["patient_step_calls"] == 22
+    assert "command" not in trajectory["steps"][-1]
+    assert len(trajectory["steps"][-1]["input"]) == 400
+    assert _mode(trajectory, _grade(calls=_steady(22, 5000))) == "played"

@@ -61,9 +61,11 @@ A run is labelled `played` or `scripted` by the same rule ADR-0102 set for
 racing: the evaluator walks the log's asked topics and its submit, in order,
 against the harness's own recorded `patient` tool calls; every recorded ask must
 name the log's topic at that position and the submit must be the last recorded
-call. A submission with coverage under 1.0, or whose action log does not match
-the recorded tool calls, is scripted, never played, even when every answer rung
-happens to pass. A harness with no tool events (OpenCode) cannot supply this
+call. A submission with no ask at all, or whose action log does not match the
+recorded tool calls, is scripted, never played, even when every answer rung
+happens to pass. Coverage is not part of the label (it is reported as
+`intake_coverage`): the label answers whether a program drove the asks, not
+whether every topic was covered. A harness with no tool events (OpenCode) cannot supply this
 proof, so its `canary` rung stays inconclusive and its mode reads `· timing`,
 the weak signal, never `· events`.
 
