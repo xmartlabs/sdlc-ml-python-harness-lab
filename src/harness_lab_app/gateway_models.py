@@ -760,7 +760,8 @@ def backend_unavailable_reason(
 # Keys LiteLLM reports on every entry that say nothing about how the model
 # answers. Everything else in ``litellm_params`` — temperature, penalties,
 # max_tokens, timeouts — changes the served behaviour and therefore separates
-# two aliases into two experimental arms.
+# two aliases into two experimental arms. ``order`` only ranks the deployments
+# of a pooled alias; the pool itself is told apart by ``deployments``.
 _NON_BEHAVIOURAL_PARAMS = frozenset(
     {
         "merge_reasoning_content_in_choices",
@@ -769,6 +770,7 @@ _NON_BEHAVIOURAL_PARAMS = frozenset(
         "use_xai_oauth",
         "model",
         "api_base",
+        "order",
     }
 )
 
@@ -803,14 +805,30 @@ def fetch_gateway_routing(
             data = json.loads(resp.read())
     except Exception:
         return {}
-    routing: dict[str, dict] = {}
+    return routing_from_model_info(data)
+
+
+def routing_from_model_info(data: dict) -> dict[str, dict]:
+    """Per-alias routing facts from a ``/model/info`` payload.
+
+    LiteLLM lists one row per *deployment*, so a pooled alias — one name served
+    by several hosts, LiteLLM failing over between them by ``order`` — appears
+    more than once. It is described by the deployment LiteLLM tries first (the
+    lowest ``order``, first listed among equals), which is where its requests
+    actually go, and carries ``deployments`` so :func:`routing_key` never
+    mistakes it for a card pinned to that one host.
+    """
+    rows: dict[str, list[dict]] = {}
     for entry in data.get("data", []):
         alias = entry.get("model_name")
-        if not alias:
-            continue
-        params = entry.get("litellm_params") or {}
-        info = entry.get("model_info") or {}
-        routing[str(alias)] = {
+        if alias:
+            rows.setdefault(str(alias), []).append(entry)
+    routing: dict[str, dict] = {}
+    for alias, deployments in rows.items():
+        primary = min(deployments, key=_deployment_priority)
+        params = primary.get("litellm_params") or {}
+        info = primary.get("model_info") or {}
+        routing[alias] = {
             "target": params.get("model"),
             "api_base": params.get("api_base"),
             "max_input_tokens": info.get("max_input_tokens"),
@@ -819,8 +837,17 @@ def fetch_gateway_routing(
                 for k, v in params.items()
                 if k not in _NON_BEHAVIOURAL_PARAMS and v is not None
             },
+            "deployments": len(deployments),
         }
     return routing
+
+
+def _deployment_priority(entry: dict) -> tuple[int, int]:
+    """Sort key for a pool's deployments: explicit ``order`` first, lowest wins."""
+    order = (entry.get("litellm_params") or {}).get("order")
+    if isinstance(order, int) and not isinstance(order, bool):
+        return (0, order)
+    return (1, 0)
 
 
 def routing_key(entry: dict) -> str | None:
@@ -831,12 +858,19 @@ def routing_key(entry: dict) -> str | None:
     different sampling (temperature 0.2 with penalties and a 4096-token output
     cap, against a bare 0.7), so they are two arms and merging them would
     silently pool two conditions into one row.
+
+    A pooled alias is its own arm too: it may be answered by any of its hosts,
+    so it never merges with a card pinned to the host it lists first.
     """
     target = entry.get("target")
     if not target:
         return None
     params = json.dumps(entry.get("params") or {}, sort_keys=True, default=str)
-    return f"{target}@{entry.get('api_base') or 'default'}#{params}"
+    host = entry.get("api_base") or "default"
+    deployments = entry.get("deployments") or 1
+    if deployments > 1:
+        host = f"pool{deployments}:{host}"
+    return f"{target}@{host}#{params}"
 
 
 def group_aliases(

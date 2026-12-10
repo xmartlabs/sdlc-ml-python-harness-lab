@@ -136,6 +136,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0103 — Watch a graded racing run again on its run page](0103-watch-a-graded-racing-run-again.md)
 - [0104 — Healthtech is a family of three questions, and a patient is a fixed game](0104-healthtech-is-a-family-of-three-questions.md)
 - [0105 — The interview language is part of the arm](0105-the-interview-language-is-part-of-the-arm.md)
+- [0107 — A pooled gateway alias is its own arm](0107-a-pooled-gateway-alias-is-its-own-arm.md)
 
 ## Why ADRs exist
 

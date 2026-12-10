@@ -331,6 +331,93 @@ def test_same_backend_but_different_sampling_stays_two_arms():
     ]
 
 
+def _deployment(alias: str, api_base: str | None, order: int | None = None) -> dict:
+    """One ``/model/info`` row, shaped as LiteLLM returns it."""
+    params: dict = {
+        "model": "lm_studio/prism-ml/bonsai-27b",
+        "api_base": api_base,
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "top_p": 0.8,
+    }
+    if order is not None:
+        params["order"] = order
+    return {
+        "model_name": alias,
+        "litellm_params": params,
+        "model_info": {"max_input_tokens": 131072},
+    }
+
+
+WIN = "http://192.168.0.223:1234/v1"
+UBT = "http://192.168.0.155:1234/v1"
+
+
+def test_a_pooled_alias_is_described_by_the_deployment_litellm_tries_first():
+    """One name, two LAN hosts, LiteLLM failing over by ``order``.
+
+    The lab attributes the alias to order 1 — where requests actually go —
+    not to whichever row ``/model/info`` happens to list last. Listed last
+    with its host's variable unset on the gateway, the failover row would
+    otherwise flag the whole pool as "declares no api_base".
+    """
+    for second_host in (UBT, None):
+        routing = gateway_models.routing_from_model_info(
+            {
+                "data": [
+                    _deployment("lmstudio-bonsai-27b", WIN, order=1),
+                    _deployment("lmstudio-bonsai-27b", second_host, order=2),
+                ]
+            }
+        )
+        pool = routing["lmstudio-bonsai-27b"]
+        assert pool["api_base"] == WIN
+        assert pool["deployments"] == 2
+        assert pool["max_input_tokens"] == 131072
+
+
+def test_a_pool_and_the_host_pinned_cards_of_its_model_stay_three_arms():
+    """A pool may be answered by either host; a pinned card by exactly one.
+
+    Same target, same sampling — merging any two of them would pool runs
+    served by different machines into one experimental condition.
+    """
+    routing = gateway_models.routing_from_model_info(
+        {
+            "data": [
+                _deployment("lmstudio-bonsai-27b", WIN, order=1),
+                _deployment("lmstudio-bonsai-27b", UBT, order=2),
+                _deployment("lmstudio-bonsai-27b-svr-win-1", WIN),
+                _deployment("lmstudio-bonsai-27b-svr-ubt-1", UBT),
+            ]
+        }
+    )
+    aliases = [
+        "lmstudio-bonsai-27b",
+        "lmstudio-bonsai-27b-svr-win-1",
+        "lmstudio-bonsai-27b-svr-ubt-1",
+    ]
+    assert gateway_models.group_aliases(aliases, routing) == [
+        (alias, []) for alias in aliases
+    ]
+
+
+def test_a_card_and_its_twin_on_one_host_still_collapse_from_model_info():
+    """The pool handling must not break the merge the catalog relies on."""
+    routing = gateway_models.routing_from_model_info(
+        {
+            "data": [
+                _deployment("bonsai", WIN),
+                _deployment("bonsai-again", WIN),
+            ]
+        }
+    )
+    assert routing["bonsai"]["deployments"] == 1
+    assert gateway_models.group_aliases(["bonsai", "bonsai-again"], routing) == [
+        ("bonsai", ["bonsai-again"])
+    ]
+
+
 def test_models_the_gateway_cannot_describe_are_never_merged():
     """An unreachable /model/info degrades to the flat list, not to one blob."""
     groups = gateway_models.group_aliases(["a", "b", "c"], {})
@@ -414,7 +501,7 @@ def test_a_card_the_host_serves_is_available():
 
 
 def test_a_self_hosted_card_with_no_api_base_is_unavailable_without_a_probe():
-    """The real ``lmstudio-qwen3.5-9b-mac16``: its env var was never set.
+    """A card whose env var was never set, as the former ``-mac16`` card's was.
 
     LiteLLM falls back to its own default host, so the card cannot work — and
     that is decidable from the routing alone, before any machine is asked.

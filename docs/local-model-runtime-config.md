@@ -158,6 +158,9 @@ The window is whatever you loaded in LM Studio — the run form already prints i
   one compacted at 120k are different arms.
 - A `gateway/` alias is followed through LiteLLM's `/model/info` to the host its card
   names; a card spelling `localhost` falls back to `LMSTUDIO_BASE_URL` / `OLLAMA_BASE_URL`.
+  A pooled alias (one name, several hosts, such as `lmstudio-bonsai-27b`) is followed to
+  the host LiteLLM tries first, its lowest `order`. To compare hosts, run the
+  host-pinned cards (`lmstudio-bonsai-27b-svr-win-1` / `-svr-ubt-1`); see ADR-0107.
 - Nothing is declared for a cloud model, an unloaded model (JIT would pick its own
   default — the trap above), a dead host, or a window under ~8k. Those cases are exactly
   what the preflight already reports.
