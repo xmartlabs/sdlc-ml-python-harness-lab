@@ -33,6 +33,9 @@ pool apart from a card pinned to the same host and sampling.
   even with the same target, host and sampling: either of its hosts may answer.
 - `order` joins the non-behavioural parameters. It ranks deployments; it does not
   change how the model answers.
+- The run form never marks a pool unreachable. Its first host being down is the
+  case the pool exists for: LiteLLM fails over and the next host answers. Only the
+  pinned card of the down host is flagged; the pool keeps its place in the menu.
 
 ## Consequences
 

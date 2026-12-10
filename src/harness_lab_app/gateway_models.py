@@ -723,13 +723,19 @@ def backend_unavailable_reason(
     found out after burning a run.
 
     Fail-open, deliberately. Anything this cannot decide — a cloud card, a host
-    the lab does not probe, an alias LiteLLM would not describe — returns
-    ``None`` and keeps its place in the menu. A wrong "unavailable" hides a
-    model that works; a missing one costs a preflight message that
+    the lab does not probe, an alias LiteLLM would not describe, a pool —
+    returns ``None`` and keeps its place in the menu. A wrong "unavailable"
+    hides a model that works; a missing one costs a preflight message that
     :func:`probe_gateway_model` still emits at launch.
+
+    A pool (``deployments`` > 1) is described by its first host only, and
+    LiteLLM fails over to the next one exactly when that host cannot answer,
+    so nothing learned about the first host decides whether the pool can.
     """
     target = str(entry.get("target") or "")
     if not target.startswith(SELF_HOSTED_PREFIXES):
+        return None
+    if (entry.get("deployments") or 1) > 1:
         return None
     api_base = str(entry.get("api_base") or "")
     if not api_base:

@@ -402,6 +402,39 @@ def test_a_pool_and_the_host_pinned_cards_of_its_model_stay_three_arms():
     ]
 
 
+def test_a_pool_stays_launchable_when_its_first_host_is_down():
+    """svr-win-1 down is the case the pool exists for: svr-ubt-1 answers.
+
+    The card pinned to svr-win-1 is marked unreachable; the pool, described by
+    that same host, must not be — failing over is LiteLLM's job, not the lab's.
+    """
+    routing = gateway_models.routing_from_model_info(
+        {
+            "data": [
+                _deployment("lmstudio-bonsai-27b", WIN, order=1),
+                _deployment("lmstudio-bonsai-27b", UBT, order=2),
+                _deployment("lmstudio-bonsai-27b-svr-win-1", WIN),
+            ]
+        }
+    )
+    win_down = DirectHostProbe(
+        root="http://192.168.0.223:1234",
+        label="LM Studio",
+        reachable=False,
+        error="timed out",
+    )
+    catalog = build_model_catalog(
+        ["lmstudio-bonsai-27b", "lmstudio-bonsai-27b-svr-win-1"],
+        {},
+        routing=routing,
+        probes=[win_down],
+    )
+    by_id = {m["id"]: m for m in catalog["models"]}
+    assert by_id["gateway/lmstudio-bonsai-27b-svr-win-1"]["reachable"] is False
+    assert by_id["gateway/lmstudio-bonsai-27b"]["reachable"] is None
+    assert by_id["gateway/lmstudio-bonsai-27b"]["unreachable_reason"] is None
+
+
 def test_a_card_and_its_twin_on_one_host_still_collapse_from_model_info():
     """The pool handling must not break the merge the catalog relies on."""
     routing = gateway_models.routing_from_model_info(
