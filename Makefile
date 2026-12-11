@@ -268,14 +268,25 @@ improve:
 
 # Draft a versioned HEP proposal from a run's audit and print a sanitized public
 # issue preview. Writes data/harness-proposals/<year>/<id>.yaml (unless DRY_RUN=1).
-# Usage: make harness-proposal RUN=<id> [IMPROVE_MODEL=...] [DRY_RUN=1]
+# Refuses unless the problem repeats in other runs under the same condition
+# (ADR-0109): queue them with harness-reproduce, or pass SKIP_REPRODUCTION=1.
+# Usage: make harness-proposal RUN=<id> [IMPROVE_MODEL=...] [DRY_RUN=1] [SKIP_REPRODUCTION=1] [FORCE=1]
 harness-proposal:
 	@[ -n "$(RUN)" ] || { echo "❌ RUN is required. Example: RUN=systematic-debugging-v1-K-003"; exit 1; }
 	@set -a; [ -f .env ] && . ./.env; set +a; \
 	uv run python scripts/harness_lifecycle.py proposal \
 		--run $(RUN) \
 		$(if $(IMPROVE_MODEL),--model $(IMPROVE_MODEL),) \
+		$(if $(SKIP_REPRODUCTION),--skip-reproduction,) \
+		$(if $(FORCE),--force,) \
 		$(if $(DRY_RUN),--dry-run,)
+
+# Queue REPS more runs under a run's exact condition, so harness-proposal can tell
+# a repeating problem from a fluke (ADR-0109). Needs the lab stack running.
+# Usage: make harness-reproduce RUN=<id> [REPS=2]
+harness-reproduce:
+	@[ -n "$(RUN)" ] || { echo "❌ RUN is required. Example: RUN=tetris-v2-K-053"; exit 1; }
+	@uv run python scripts/harness_lifecycle.py reproduce --run $(RUN) --reps $(or $(REPS),2)
 
 # Preview or file the sanitized public issue for a reviewed proposal. Issue
 # creation is idempotent and links back to the proposal.
@@ -286,6 +297,20 @@ harness-proposal-issue:
 	uv run python scripts/harness_lifecycle.py proposal-issue \
 		--proposal $(PROPOSAL) \
 		$(if $(CREATE),--create,) \
+		$(if $(DRY_RUN),--dry-run,)
+
+# Measure a proposal: read a baseline-vs-candidate experiment from the running
+# lab API and append its outcome (fixed/broken cases, criteria per arm, verdict)
+# to the HEP. Rejected proposals stay on disk as failed attempts (ADR-0108).
+# Usage: make harness-proposal-outcome PROPOSAL=HEP-2026-001 EXPERIMENT=<id> [CONTROL=..] [TREATMENT=..] [DRY_RUN=1]
+harness-proposal-outcome:
+	@[ -n "$(PROPOSAL)" ] || { echo "❌ PROPOSAL is required. Example: PROPOSAL=HEP-2026-001"; exit 1; }
+	@[ -n "$(EXPERIMENT)" ] || { echo "❌ EXPERIMENT is required."; exit 1; }
+	@uv run python scripts/harness_lifecycle.py proposal-outcome \
+		--proposal $(PROPOSAL) \
+		--experiment $(EXPERIMENT) \
+		$(if $(CONTROL),--control $(CONTROL),) \
+		$(if $(TREATMENT),--treatment $(TREATMENT),) \
 		$(if $(DRY_RUN),--dry-run,)
 
 # Show installed template version, latest release, drift, and compatibility.
@@ -1173,7 +1198,7 @@ clean:
 .DEFAULT_GOAL := help
 
 # Declare phony targets
-.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-proposal-issue harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
+.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-reproduce harness-proposal-issue harness-proposal-outcome harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
 
 # Text gameplay contract fixture (PR1); this does not run a coding benchmark.
 # MODEL is optional and must identify an already loaded LM Studio model.

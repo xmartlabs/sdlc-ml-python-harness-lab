@@ -18,6 +18,7 @@ from harness_lab_app.harness_lifecycle.models import (
     LifecycleEvent,
     Observation,
     Proposal,
+    ProposalOutcome,
     ProposalSource,
     ProposalStatus,
     ProposalValidation,
@@ -102,6 +103,8 @@ def build_proposal(
     validation: ProposalValidation | None = None,
     confidence: Confidence = "medium",
     actor: str = "lab",
+    problem_id: str | None = None,
+    problem_name: str = "",
 ) -> Proposal:
     """Assemble a proposal seeded with the ``observed`` → ``proposed`` lifecycle."""
     lifecycle = [
@@ -113,6 +116,8 @@ def build_proposal(
         title=title,
         status=ProposalStatus.PROPOSED,
         created_at=created_at,
+        problem_id=problem_id,
+        problem_name=problem_name,
         source=source,
         observation=observation,
         affected_artifacts=list(affected_artifacts),
@@ -131,6 +136,46 @@ def write_proposal(root: Path, proposal: Proposal) -> Path:
 
 def load_proposal(path: Path) -> Proposal:
     return manifests.proposal_from_yaml(path.read_text(encoding="utf-8"))
+
+
+def load_all_proposals(root: Path) -> list[Proposal]:
+    """Every reviewed proposal on disk, oldest id first (all years)."""
+    directory = proposals_dir(root)
+    if not directory.is_dir():
+        return []
+    paths = [
+        path
+        for path in directory.glob("*/HEP-*.yaml")
+        if _ID_NUMBER_RE.match(path.stem)
+    ]
+    return [load_proposal(path) for path in sorted(paths, key=lambda p: p.stem)]
+
+
+_VERDICT_STATUS = {
+    "validated": ProposalStatus.VALIDATED,
+    "rejected": ProposalStatus.REJECTED,
+    "inconclusive": ProposalStatus.INCONCLUSIVE,
+}
+
+
+def record_outcome(
+    proposal: Proposal, outcome: ProposalOutcome, *, actor: str
+) -> Proposal:
+    """Append a measured outcome; the status follows the newest verdict.
+
+    Append-only (ADR-0108): earlier outcomes — another model, another case set —
+    are kept, and a rejected proposal stays on disk as a failed attempt. Returns
+    a copy; the input is untouched.
+    """
+    updated = proposal.model_copy(deep=True)
+    updated.outcomes.append(outcome)
+    updated.status = _VERDICT_STATUS[outcome.verdict]
+    updated.lifecycle.append(
+        LifecycleEvent(state=outcome.verdict, at=outcome.measured_at, actor=actor)
+    )
+    if outcome.experiment_id not in updated.links.validations:
+        updated.links.validations.append(outcome.experiment_id)
+    return updated
 
 
 def link_issue(

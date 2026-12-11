@@ -17,8 +17,10 @@ from typing import TYPE_CHECKING
 
 from harness_lab_app.harness_lifecycle import (
     artifacts,
+    improvement_memory,
     issue_form,
     metrics,
+    outcomes,
     proposals,
     sanitizer,
 )
@@ -39,9 +41,24 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL = "gpt-5.4-mini"
 
 # The lab fails closed on any success-criterion metric it cannot compute
-# (gates.evaluate_criterion), so the draft must draw only from this catalog.
+# (gates.evaluate_criterion), so the draft draws only from the catalog metrics a
+# run's artifacts actually record (outcomes.COMPUTABLE_METRICS).
 _METRIC_CATALOG = "; ".join(
-    f"{name} ({desc})" for name, desc in metrics.MEASURABLE_METRICS.items()
+    f"{name} ({desc})"
+    for name, desc in metrics.MEASURABLE_METRICS.items()
+    if name in outcomes.COMPUTABLE_METRICS
+)
+_RUN_ID_SUFFIX = re.compile(r"-K-\d+(?:-C-\d+)*$")
+
+# Grounding for the numbers in a draft (ADR-0109): the case is named, the
+# evidence's recorded values are shown, and `steps` is defined — HEP-2026-001
+# came back with a run id as its case and "steps lte 180" against a cap of 10.
+EVIDENCE_RULES = (
+    "An 'Evidence run' block gives the case id and the values the lab recorded "
+    "for that run. suggested_cases MUST be case ids (start with that case), never "
+    "run ids. steps counts the lab's continuation sessions (1..max_steps), not "
+    "tool calls or turns. Set every success_criteria threshold against the "
+    "evidence values: a threshold the evidence already meets predicts nothing."
 )
 
 SYSTEM_PROMPT = (
@@ -53,13 +70,15 @@ SYSTEM_PROMPT = (
     "or guess a path; a path not in that listing does not exist), "
     "suggested_change (str), suggested_cases (list of case ids), "
     "success_criteria (list of {metric, operator in [lte,gte,eq,lt,gt], value}), "
-    "confidence in [low,medium,high]. "
+    "confidence in [low,medium,high], problem_id (str), problem_name (str). "
+    f"{improvement_memory.MEMORY_RULES} {EVIDENCE_RULES} "
     "Each success_criteria.metric MUST be one of the lab's measurable metrics: "
     f"{_METRIC_CATALOG}. Do NOT invent metric names — the lab automatically fails "
     "any criterion whose metric it cannot compute, which would keep the cycle from "
     "ever closing. Map behavioral intent to the closest measurable metric (e.g. run "
-    "length or number of turns -> steps; repeated, redundant, or thrashing actions -> "
-    "repeated_command_max; needing manual help -> interventions). Express any goal "
+    "length or number of sessions -> steps; repeated, redundant, or thrashing actions "
+    "-> total_tokens or duration_min; needing manual help -> interventions). Express "
+    "any goal "
     "that none of these metrics can capture (e.g. whether governance docs were read, "
     "whether a formal verify gate was invoked) only as prose inside suggested_change, "
     "never as a success_criteria entry. "
@@ -98,17 +117,61 @@ def template_listing() -> list[str]:
     return artifacts.template_artifact_listing(REPO_ROOT)
 
 
+def render_evidence_block(case_id: str, max_steps: int | None, values: dict) -> str:
+    """The evidence run's recorded values, so thresholds are set against them."""
+    lines = ["## Evidence run", "", f"- case: {case_id}"]
+    if max_steps:
+        lines.append(f"- max_steps: {max_steps}")
+    lines.extend(f"- {name}: {values[name]}" for name in sorted(values))
+    return "\n".join(lines)
+
+
+def normalize_draft(draft: dict, case_id: str) -> tuple[dict, list[str]]:
+    """Deterministic fixes the prompt alone did not guarantee (ADR-0109).
+
+    - ``suggested_cases`` become case ids: a run id is cut back to its case, the
+      evidence case is always first, duplicates go.
+    - A criterion on a metric the runs do not record is dropped — it could only
+      ever read as inconclusive.
+
+    Returns the fixed draft and one note per change, for the operator to see.
+    """
+    notes: list[str] = []
+    cases: list[str] = [case_id] if case_id else []
+    for raw in draft.get("suggested_cases") or []:
+        case = _RUN_ID_SUFFIX.sub("", str(raw))
+        if case != raw:
+            notes.append(f"suggested case '{raw}' is a run id; using '{case}'")
+        if case and case not in cases:
+            cases.append(case)
+    kept = []
+    for criterion in draft.get("success_criteria") or []:
+        if criterion.get("metric") in outcomes.COMPUTABLE_METRICS:
+            kept.append(criterion)
+        else:
+            notes.append(
+                f"dropped criterion on '{criterion.get('metric')}': the runs do "
+                "not record it"
+            )
+    return {**draft, "suggested_cases": cases, "success_criteria": kept}, notes
+
+
 def synthesize_draft(
     run_dir: Path,
     model: str,
     gateway: Callable[[str, str, str], str],
     listing: list[str] | None = None,
+    memory: str = "",
+    evidence: str = "",
 ) -> dict:
+    """Audit (+ file listing, + evidence values, + memory) → the LLM's draft JSON.
+
+    ``memory`` is :func:`improvement_memory.render_memory` output. It is given
+    whole, never clipped with the audit, so every earlier attempt stays visible.
+    """
     audit = (run_dir / "audit.md").read_text(encoding="utf-8")[:40000]
-    user_message = audit
-    listing_block = artifacts.render_listing_block(listing or [])
-    if listing_block:
-        user_message = f"{listing_block}\n\n{audit}"
+    blocks = [artifacts.render_listing_block(listing or []), evidence, memory, audit]
+    user_message = "\n\n".join(block for block in blocks if block)
     return parse_draft(gateway(model, SYSTEM_PROMPT, user_message))
 
 
@@ -119,6 +182,8 @@ def draft_to_proposal(
     created_at: datetime,
     source: ProposalSource,
     allowed_artifacts: list[str] | None = None,
+    problem_id: str | None = None,
+    problem_name: str = "",
 ) -> Proposal:
     affected = list(draft.get("affected_artifacts", []))
     # Fail closed on hallucinated paths (issues #43/#47 named files that do not
@@ -139,6 +204,8 @@ def draft_to_proposal(
             ],
         ),
         confidence=draft.get("confidence", "medium"),
+        problem_id=problem_id,
+        problem_name=problem_name,
     )
 
 

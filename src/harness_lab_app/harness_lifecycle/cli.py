@@ -17,19 +17,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from harness_lab_app.config import get_settings
 from harness_lab_app.harness_lifecycle import (
     drafting,
     errors,
+    improvement_memory,
     locking,
     manifests,
+    outcomes,
     proposals,
     releases,
+    reproduction,
     sanitizer,
     sync,
 )
@@ -41,6 +48,9 @@ from harness_lab_app.harness_lifecycle.models import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RUNS_DIR = REPO_ROOT / "data" / "runs"
 DEFAULT_MODEL = "gpt-5.4-mini"
+# The experiment is read over HTTP: the stack owns the database and the host
+# must never open it while the stack runs.
+DEFAULT_API = os.environ.get("HARNESS_LAB_API_URL", "http://localhost:8009")
 
 
 def lab_repository() -> str:
@@ -64,7 +74,8 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def cmd_proposal(args: argparse.Namespace) -> int:
+def cmd_proposal(args: argparse.Namespace, fetch: Any = None) -> int:
+    fetch = fetch or _fetch_json
     run_dir = RUNS_DIR / args.run
     if not (run_dir / "audit.md").is_file():
         print(
@@ -72,36 +83,179 @@ def cmd_proposal(args: argparse.Namespace) -> int:
         )
         return EXIT_PRECONDITION
     evidence = proposals.extract_run_evidence(run_dir)
+    metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
+    case_id = str(metadata.get("case") or args.run.rsplit("-K-", 1)[0])
+    api = str(args.api).rstrip("/")
+    check_reproduction = not args.skip_reproduction
+    # Cheap gate before the LLM call: a problem seen once is not a problem yet
+    # (ADR-0109). The symptom check itself needs the draft's criteria.
+    siblings = reproduction.sibling_run_ids(RUNS_DIR, args.run)
+    if check_reproduction and len(siblings) < reproduction.MIN_SIBLINGS:
+        print(
+            f"❌ '{args.run}' has {len(siblings)} other run(s) under its condition; "
+            f"confirm the problem repeats first: make harness-reproduce "
+            f"RUN={args.run} REPS={reproduction.MIN_SIBLINGS - len(siblings)} "
+            "(or SKIP_REPRODUCTION=1)."
+        )
+        return EXIT_PRECONDITION
+    # The proposer reads every earlier attempt, grouped by problem (ADR-0108),
+    # and the evidence's recorded values, to set thresholds against (ADR-0109).
+    known = proposals.load_all_proposals(REPO_ROOT)
+    memory = improvement_memory.render_memory(improvement_memory.build_ledger(known))
+    listing = drafting.template_listing()
     try:
-        draft = drafting.synthesize_draft(run_dir, args.model, drafting.load_gateway())
+        evidence_record = _records_for([args.run], api, fetch)
+    except (urllib.error.URLError, OSError):
+        evidence_record = []  # the lab is down: draft without the values
+    evidence_block = drafting.render_evidence_block(
+        case_id,
+        metadata.get("max_steps"),
+        evidence_record[0].metrics if evidence_record else {},
+    )
+    try:
+        draft = drafting.synthesize_draft(
+            run_dir,
+            args.model,
+            drafting.load_gateway(),
+            listing,
+            memory,
+            evidence_block,
+        )
     except (ImportError, ValueError, json.JSONDecodeError) as exc:
         print(f"❌ Could not synthesize proposal draft: {exc}")
         return EXIT_MISSING
+    draft, notes = drafting.normalize_draft(draft, case_id)
+    for note in notes:
+        print(f"   ⚠️  {note}")
     created_at = _utc_now()
     source = ProposalSource(repository=lab_repository(), runs=[evidence])
-    if args.dry_run:
+    problem_id, problem_name = improvement_memory.resolve_problem(
+        draft, known, created_at.year
+    )
+    proposal_id = (
+        f"HEP-{created_at.year}-000"
+        if args.dry_run
+        else proposals.allocate_proposal_id(REPO_ROOT, created_at.year)
+    )
+    try:
         proposal = drafting.draft_to_proposal(
             draft,
-            proposal_id=f"HEP-{created_at.year}-000",
+            proposal_id=proposal_id,
             created_at=created_at,
             source=source,
+            allowed_artifacts=listing,
+            problem_id=problem_id,
+            problem_name=problem_name,
         )
+    except ValueError as exc:  # includes UnknownArtifactError (hallucinated path)
+        print(f"❌ The drafted proposal is invalid: {exc}")
+        return EXIT_INVALID
+    if check_reproduction:
+        try:
+            records = _records_for(siblings, api, fetch)
+        except (urllib.error.URLError, OSError) as exc:
+            print(f"❌ Could not read the sibling runs from {api}: {exc}")
+            return EXIT_PRECONDITION
+        record = reproduction.check(
+            proposal.validation.success_criteria,
+            records,
+            condition_hash=evidence.condition_hash,
+            checked_at=created_at,
+        )
+        proposal.reproduction = record
+        print(
+            f"🔁 Reproduction: symptom in {len(record.symptom_runs)}/"
+            f"{len(record.runs)} other run(s) under the same condition "
+            f"({', '.join(record.runs) or 'none finished'})."
+        )
+        if not record.reproduces and not args.force:
+            print(
+                "❌ The problem does not reproduce: the baseline would likely meet "
+                "this prediction already, and the experiment could only say "
+                "inconclusive. Pick other evidence, or FORCE=1 to write it anyway."
+            )
+            return EXIT_PRECONDITION
+    if args.dry_run:
         print("🧪 DRY_RUN: no files written.\n")
+        print(f"Problem: {problem_id} — {problem_name}\n")
         print(sanitizer.build_public_issue(proposal))
         return EXIT_OK
-    proposal_id = proposals.allocate_proposal_id(REPO_ROOT, created_at.year)
-    proposal = drafting.draft_to_proposal(
-        draft, proposal_id=proposal_id, created_at=created_at, source=source
-    )
     preview = sanitizer.build_public_issue(proposal)  # fail early on any leak
     path = proposals.write_proposal(REPO_ROOT, proposal)
     print(f"✅ Wrote proposal {proposal_id}: {path.relative_to(REPO_ROOT)}")
+    print(f"   Problem {problem_id}: {problem_name}")
     print(
         f"   Review it, then file the issue with: make harness-proposal-issue PROPOSAL={proposal_id} CREATE=1"
     )
     print("\n--- public issue preview ---\n")
     print(preview)
     return EXIT_OK
+
+
+def _post_json(url: str, payload: dict) -> Any:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310 — local lab API
+        return json.loads(response.read().decode("utf-8"))
+
+
+# The run axes a reproduction copies from the evidence, so the new runs land
+# under the same condition hash.
+_REPRODUCED_FIELDS = (
+    "prompt_variant",
+    "harness",
+    "executor_model",
+    "planner_model",
+    "executor_effort",
+    "case_language",
+    "max_steps",
+    "skills_disabled",
+    "skills_invoke",
+    "harness_source",
+)
+
+
+def reproduction_config(metadata: dict) -> dict:
+    """The run config that repeats the evidence's condition."""
+    config: dict[str, Any] = {
+        "case_id": str(metadata.get("case") or ""),
+        "score_mode": "manual",
+    }
+    for field in _REPRODUCED_FIELDS:
+        value = metadata.get(field)
+        if value not in (None, "", []):
+            config[field] = value
+    extra = sorted((metadata.get("skills_extra_hashes") or {}).keys())
+    if extra:
+        config["skills_extra"] = extra
+    return config
+
+
+def cmd_reproduce(args: argparse.Namespace, post: Any = None) -> int:
+    """Queue more runs under the evidence's exact condition (ADR-0109)."""
+    post = post or _post_json
+    metadata_path = RUNS_DIR / args.run / "metadata.json"
+    if not metadata_path.is_file():
+        print(f"❌ No metadata for '{args.run}'.")
+        return EXIT_MISSING
+    config = reproduction_config(json.loads(metadata_path.read_text(encoding="utf-8")))
+    api = str(args.api).rstrip("/")
+    created = []
+    for _ in range(args.reps):
+        try:
+            run = post(f"{api}/api/runs", {"config": config})
+        except (urllib.error.URLError, OSError) as exc:
+            print(f"❌ Could not queue a run on {api}: {exc}")
+            break
+        created.append(str(run.get("run_id")))
+    if created:
+        print(f"✅ Queued {len(created)} run(s) like {args.run}: {', '.join(created)}")
+        print(f"   When they finish: make harness-proposal RUN={args.run}")
+    return EXIT_OK if len(created) == args.reps else EXIT_PRECONDITION
 
 
 def cmd_proposal_issue(args: argparse.Namespace) -> int:
@@ -161,6 +315,142 @@ def cmd_proposal_issue(args: argparse.Namespace) -> int:
     linked = proposals.link_issue(proposal, url, at=_utc_now(), actor="human")
     proposals.write_proposal(REPO_ROOT, linked)
     print(f"✅ Created and linked issue: {url}")
+    return EXIT_OK
+
+
+def _fetch_json(url: str) -> Any:
+    with urllib.request.urlopen(url, timeout=30) as response:  # nosec B310 — local lab API
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _run_passed(api: str, run_id: str, fetch: Any) -> bool | None:
+    """The run's objective verdict; ``None`` when it was never validated."""
+    try:
+        validation = fetch(f"{api}/api/runs/{run_id}/validation")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    objective = (validation or {}).get("objective") or {}
+    passed = objective.get("passed")
+    return None if passed is None else bool(passed)
+
+
+def _arm_labels(experiment: dict, args: argparse.Namespace) -> tuple[str, str]:
+    conditions = experiment.get("conditions") or []
+    control = args.control or next(
+        (c["label"] for c in conditions if c.get("role") == "control"), ""
+    )
+    others = [c["label"] for c in conditions if c["label"] != control]
+    treatment = args.treatment or (others[0] if len(others) == 1 else "")
+    if not control or not treatment:
+        raise errors.LifecycleError(
+            "cannot tell the baseline and candidate arms apart — pass "
+            "--control and --treatment",
+            exit_code=EXIT_INVALID,
+        )
+    return control, treatment
+
+
+def _run_record(
+    run: dict, api: str, fetch: Any, *, arm: str = ""
+) -> outcomes.RunRecord | None:
+    """One finished run (an API run row) as a :class:`outcomes.RunRecord`."""
+    if run.get("state") not in outcomes.FINISHED_STATES:
+        return None
+    run_id = str(run["run_id"])
+    run_dir = RUNS_DIR / run_id
+    metadata_path = run_dir / "metadata.json"
+    if not metadata_path.is_file():
+        return None
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    passed = _run_passed(api, run_id, fetch)
+    return outcomes.RunRecord(
+        run_id=run_id,
+        case_id=str(metadata.get("case") or run_id.rsplit("-K-", 1)[0]),
+        arm=arm,
+        passed=passed,
+        metrics=outcomes.run_metrics(
+            run_dir,
+            score=run.get("score"),
+            passed=passed,
+            interventions=int(run.get("interventions") or 0),
+        ),
+    )
+
+
+def _run_records(experiment: dict, api: str, fetch: Any) -> list[outcomes.RunRecord]:
+    records = []
+    for run in experiment.get("runs") or []:
+        record = _run_record(run, api, fetch, arm=str(run.get("condition_label") or ""))
+        if record is not None:
+            records.append(record)
+    return records
+
+
+def _records_for(run_ids: list[str], api: str, fetch: Any) -> list[outcomes.RunRecord]:
+    records = []
+    for run_id in run_ids:
+        record = _run_record(fetch(f"{api}/api/runs/{run_id}"), api, fetch)
+        if record is not None:
+            records.append(record)
+    return records
+
+
+def cmd_proposal_outcome(args: argparse.Namespace, fetch: Any = None) -> int:
+    """Measure a proposal against an experiment and append the outcome (ADR-0108)."""
+    fetch = fetch or _fetch_json
+    path = proposals.proposal_path(REPO_ROOT, args.proposal)
+    if not path.is_file():
+        print(
+            f"❌ Proposal {args.proposal} not found at {path.relative_to(REPO_ROOT)}."
+        )
+        return EXIT_MISSING
+    proposal = proposals.load_proposal(path)
+    api = str(args.api).rstrip("/")
+    try:
+        experiment = fetch(f"{api}/api/experiments/{args.experiment}")
+        control, treatment = _arm_labels(experiment, args)
+        records = _run_records(experiment, api, fetch)
+        # The candidate arm's own overrides win: in a model comparison the
+        # launch config holds whichever arm was launched last.
+        launch = dict(experiment.get("launch_config") or {})
+        for condition in experiment.get("conditions") or []:
+            if condition.get("label") == treatment:
+                launch.update(condition.get("overrides") or {})
+        outcome = outcomes.build_outcome(
+            proposal,
+            records,
+            experiment_id=args.experiment,
+            baseline_label=control,
+            candidate_label=treatment,
+            measured_at=_utc_now(),
+            executor_model=str(launch.get("executor_model") or ""),
+            harness=str(launch.get("harness") or ""),
+        )
+    except (urllib.error.URLError, OSError) as exc:
+        print(f"❌ Could not read experiment {args.experiment} from {api}: {exc}")
+        return EXIT_PRECONDITION
+    except outcomes.OutcomeError as exc:
+        print(f"❌ {exc}")
+        return EXIT_PRECONDITION
+    print(f"📏 {args.proposal} measured by {args.experiment}: {outcome.verdict}")
+    print(f"   {control} → {treatment} ({outcome.executor_model or 'model n/a'})")
+    print(f"   reason: {outcome.reason}")
+    for case in outcome.cases:
+        print(
+            f"   · {case.case_id}: {case.change} "
+            f"(passed {case.baseline.passed}/{case.baseline.runs} → "
+            f"{case.candidate.passed}/{case.candidate.runs})"
+        )
+    for result in outcome.criteria:
+        print(f"   · {improvement_memory.criterion_text(result)}")
+    if args.dry_run:
+        print("🧪 DRY_RUN: the proposal was not changed.")
+        return EXIT_OK
+    updated = proposals.record_outcome(proposal, outcome, actor="lab")
+    proposals.write_proposal(REPO_ROOT, updated)
+    print(f"✅ Appended outcome #{len(updated.outcomes)} → status {updated.status}")
     return EXIT_OK
 
 
@@ -470,13 +760,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     pr.add_argument("--run", required=True)
     pr.add_argument("--model", default=DEFAULT_MODEL)
     pr.add_argument("--dry-run", action="store_true")
+    pr.add_argument("--api", default=DEFAULT_API)
+    pr.add_argument(
+        "--skip-reproduction",
+        action="store_true",
+        help="Draft from a single run without checking the problem repeats.",
+    )
+    pr.add_argument(
+        "--force",
+        action="store_true",
+        help="Write the proposal even when the problem does not reproduce.",
+    )
     pr.set_defaults(func=cmd_proposal)
+
+    rp = sub.add_parser(
+        "reproduce", help="Queue more runs under a run's exact condition."
+    )
+    rp.add_argument("--run", required=True)
+    rp.add_argument("--reps", type=int, default=reproduction.MIN_SIBLINGS)
+    rp.add_argument("--api", default=DEFAULT_API)
+    rp.set_defaults(func=cmd_reproduce)
 
     pi = sub.add_parser("proposal-issue", help="Preview or file the public issue.")
     pi.add_argument("--proposal", required=True)
     pi.add_argument("--create", action="store_true")
     pi.add_argument("--dry-run", action="store_true")
     pi.set_defaults(func=cmd_proposal_issue)
+
+    po = sub.add_parser(
+        "proposal-outcome",
+        help="Append a measured outcome (baseline vs candidate experiment).",
+    )
+    po.add_argument("--proposal", required=True)
+    po.add_argument("--experiment", required=True)
+    po.add_argument("--control", default="", help="Baseline arm label.")
+    po.add_argument("--treatment", default="", help="Candidate arm label.")
+    po.add_argument("--api", default=DEFAULT_API)
+    po.add_argument("--dry-run", action="store_true")
+    po.set_defaults(func=cmd_proposal_outcome)
 
     return parser.parse_args(argv)
 
