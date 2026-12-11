@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from harness_lab_app.models import ConditionRole, ExperimentMode
 from harness_lab_app.schemas import ExperimentConditionCreate, ExperimentCreate
+from harness_lab_app.skill_trial import slug
 
 HARNESS_PROMPT = "harness"
 FULL = "full"
@@ -56,7 +57,9 @@ def design(
     }
     mode = "invoked" if invoke else "available"
     return ExperimentCreate(
-        experiment_id=f"refine-{skill}-{candidate}-{mode}"[:64],
+        # Governed skill names carry underscores (`verify_changes`); the
+        # experiment id must be a dash slug or creation fails with a 422.
+        experiment_id=slug(f"refine-{skill}-{candidate}-{mode}")[:64],
         name=f"Refine {skill}: {candidate} in its place ({model})",
         question=(
             f"Does {candidate} resolve as many cases as {skill}, sooner or "
@@ -66,7 +69,7 @@ def design(
         case_ids=list(cases),
         prompt_variants=[],
         repetitions=reps,
-        family_id=f"refine-{skill}"[:48],
+        family_id=slug(f"refine-{skill}")[:48],
         notes=(
             f"Skill refinement (ADR-0085) under profile '{profile}'. The "
             "treatment disables the governed skill and stages the candidate — "
