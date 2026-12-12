@@ -26,7 +26,7 @@ MEASURABLE_METRICS: dict[str, str] = {
     "total_tokens": "total tokens used (int)",
     "cost_usd": "run cost in USD (float)",
     "duration_min": "wall-clock minutes (float)",
-    "steps": "agent steps / turns (int)",
+    "steps": "lab continuation sessions, 1..max_steps (int)",
     "interventions": "manual interventions required (int)",
     "files_modified": "files changed (int)",
     "diff_lines": "lines changed (int)",

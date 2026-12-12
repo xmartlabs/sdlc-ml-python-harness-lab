@@ -160,6 +160,13 @@ _DOCS: list[dict[str, str]] = [
         "description": "Audit → proposals → issues, in detail.",
     },
     {
+        "slug": "improvement-memory",
+        "file": "harness-lifecycle/improvement-memory.md",
+        "group": "Reference",
+        "title": "Improvement memory",
+        "description": "Proposals that check a problem repeats and remember what was tried.",
+    },
+    {
         "slug": "langfuse",
         "file": "guide-langfuse-observability.md",
         "group": "Reference",

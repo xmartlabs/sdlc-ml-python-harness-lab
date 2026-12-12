@@ -155,10 +155,12 @@ def test_timeout_terminates_process_group(tmp_path):
 
     child_pid = tmp_path / "child.pid"
     survived = tmp_path / "child-survived"
-    # Keep interpreter startup out of the short process-group timeout budget.
+    # Keep interpreter startup out of the process-group timeout budget. macOS
+    # scans a freshly written executable on its first exec (~0.3 s), so the
+    # budget leaves room for that and the child outlives it by a wide margin.
     script = tmp_path / "fake-codex"
     script.write_text(f"""#!/bin/sh
-(sleep 0.8; printf survived > {shlex.quote(str(survived))}) &
+(sleep 3; printf survived > {shlex.quote(str(survived))}) &
 printf '%s' "$!" > {shlex.quote(str(child_pid))}
 sleep 60
 """)
@@ -168,9 +170,9 @@ sleep 60
     (auth / "auth.json").write_text("{}")
     adapter = CodexGameplayPolicy(auth_directory=auth, executable=str(script))
     with pytest.raises(TimeoutError, match="timed out"):
-        adapter(observation(), 0.3)
+        adapter(observation(), 1.5)
     assert int(child_pid.read_text()) > 0
-    time.sleep(0.9)
+    time.sleep(2.2)  # past the child's 3 s mark, even if its start was delayed
     assert not survived.exists(), "The child must not survive its process group timeout"
 
 

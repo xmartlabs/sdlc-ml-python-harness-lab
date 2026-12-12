@@ -1,0 +1,139 @@
+schema_version: 1
+proposal_id: HEP-2026-003
+title: Ask for verify_changes explicitly in the always-loaded guidance
+status: rejected
+created_at: '2026-12-12T04:25:53.925287Z'
+problem_id: PRB-2026-001
+problem_name: scope drift and verification thrash
+source:
+  repository: xmartlabs/sdlc-ml-python-harness-lab
+  runs:
+  - run_id: tetris-v2-K-053
+    condition_hash: sha256:2fbcc04a36bccaf2c9fa9496ec4d2bc27771ddd064381890e85b9b8eff2d4cf2
+    artifacts:
+      audit: data/runs/tetris-v2-K-053/audit.md
+      metadata_sha256: sha256:d39a76d7e952c2b9afea870333373ae21e7ab597755fb24dbe9802e281795480
+observation:
+  failure_mode: 'The agent entered a long edit/test/re-read loop on the same file
+    without converging: it made many incremental edits, re-ran verification, and then
+    closed with no_progress while still leaving the benchmark red. The behavior suggests
+    the harness lets the agent keep trying local fixes instead of forcing a structured
+    diagnosis and replanning step after the first failed verification.'
+  expected_behavior: After the first failed verification on a target file, the harness
+    should force a concise root-cause diagnosis, require an updated plan, and limit
+    further same-file edits until the diagnosis is explicit and the next action is
+    chosen. The run should end sooner when progress stalls, rather than spending many
+    turns on repeated local tweaks.
+  evidence_summary: In tetris-v2-K-053, the run ended after 2 steps with objective_passed=false
+    and stop_reason no_progress, while the run log shows repeated edits to the same
+    file and many tool calls/turns before closure. The agent did read tests and verify,
+    but it did not demonstrate a structured replanning checkpoint; the final failure
+    remained unresolved.
+affected_artifacts:
+- AGENTS.md
+- CLAUDE.md
+- OPENCODE.md
+suggested_change:
+  summary: 'Make the always-loaded adapter guidance ask, in so many words, for the
+    verify_changes skill before the agent considers the work done, instead of rewriting
+    the skill. Reviewer note: the draft repeated HEP-2026-002''s rejected diagnose-before-retry
+    idea. The measured data point elsewhere: in both earlier experiments the control
+    arm was the evidence condition plus the instruction to use verify_changes, and
+    that alone removed most of the problem (Bonsai: 0.35-0.54M tokens per finished
+    run against 2.1-22.6M without it). This attempt measures that instruction on its
+    own: control = the evidence condition, treatment = the same plus skills_invoke
+    verify_changes, the lab''s equivalent of the adapter asking for it. Template-side
+    acceptance: the adapter files name verify_changes as the step before declaring
+    done; make check-sync regenerates identical copies; make check stays green.'
+validation:
+  suggested_cases:
+  - tetris-v2
+  success_criteria:
+  - metric: total_tokens
+    operator: lt
+    value: 5000000
+  - metric: duration_min
+    operator: lt
+    value: 25
+  - metric: objective_passed
+    operator: eq
+    value: true
+confidence: medium
+links:
+  source_issue: null
+  source_pull_requests: []
+  releases: []
+  validations:
+  - hep-2026-003-ask-for-verify-changes-bonsai
+  guide_pull_request: null
+lifecycle:
+- state: observed
+  at: '2026-12-12T04:25:53.925287Z'
+  actor: lab
+- state: proposed
+  at: '2026-12-12T04:25:53.925287Z'
+  actor: lab
+- state: revised
+  at: '2026-12-12T04:25:54.093109Z'
+  actor: reviewer
+- state: rejected
+  at: '2026-12-12T12:51:34.339719Z'
+  actor: lab
+reproduction:
+  checked_at: '2026-12-12T04:25:53.925287Z'
+  condition_hash: sha256:2fbcc04a36bccaf2c9fa9496ec4d2bc27771ddd064381890e85b9b8eff2d4cf2
+  runs:
+  - tetris-v2-K-054
+  - tetris-v2-K-066
+  - tetris-v2-K-067
+  symptom_runs:
+  - tetris-v2-K-054
+  - tetris-v2-K-066
+  - tetris-v2-K-067
+  reproduces: true
+outcomes:
+- measured_at: '2026-12-12T12:51:34.339719Z'
+  experiment_id: hep-2026-003-ask-for-verify-changes-bonsai
+  executor_model: gateway/lmstudio-bonsai-27b-svr-ubt-1
+  harness: opencode
+  baseline_label: evidence-condition
+  candidate_label: ask-for-verify_changes
+  criteria:
+  - metric: total_tokens
+    operator: lt
+    value: 5000000
+    baseline: null
+    observed: null
+    baseline_met: false
+    met: false
+  - metric: duration_min
+    operator: lt
+    value: 25
+    baseline: 66.58
+    observed: 110.33
+    baseline_met: false
+    met: false
+  - metric: objective_passed
+    operator: eq
+    value: true
+    baseline: false
+    observed: false
+    baseline_met: false
+    met: false
+  cases:
+  - case_id: tetris-v2
+    baseline:
+      runs: 3
+      passed: 0
+      median_score: 4.0
+    candidate:
+      runs: 3
+      passed: 2
+      median_score: 10.0
+    change: unchanged
+  fixed: []
+  broken: []
+  unchanged:
+  - tetris-v2
+  verdict: rejected
+  reason: missed duration_min, objective_passed; could not compute total_tokens

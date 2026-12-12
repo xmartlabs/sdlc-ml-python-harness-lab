@@ -1,0 +1,134 @@
+schema_version: 1
+proposal_id: HEP-2026-002
+title: Add an anti-thrash verification gate that forces diagnosis before repeated
+  same-file edits
+status: rejected
+created_at: '2026-12-12T00:07:33.558808Z'
+problem_id: PRB-2026-001
+problem_name: scope drift and verification thrash
+source:
+  repository: xmartlabs/sdlc-ml-python-harness-lab
+  runs:
+  - run_id: tetris-v2-K-053
+    condition_hash: sha256:2fbcc04a36bccaf2c9fa9496ec4d2bc27771ddd064381890e85b9b8eff2d4cf2
+    artifacts:
+      audit: data/runs/tetris-v2-K-053/audit.md
+      metadata_sha256: sha256:d39a76d7e952c2b9afea870333373ae21e7ab597755fb24dbe9802e281795480
+observation:
+  failure_mode: The agent entered a repetitive edit/test loop on the same file, then
+    stopped with no final fix. It made many incremental changes without a stable diagnosis,
+    re-read the same materials, and exited with no_progress after leaving the benchmark
+    still failing.
+  expected_behavior: 'After a failed verification, the harness should force a concise
+    root-cause diagnosis and a bounded next action: either make one targeted fix,
+    re-run the named check, or stop and escalate. It should not allow repeated same-file
+    edits without a new failing assertion and a stated hypothesis.'
+  evidence_summary: In tetris-v2-K-053, the run ended with objective_passed false,
+    steps 2, duration 33.92 minutes, total_tokens 8811733, and no human interventions.
+    The audit describes clear thrashing on main.py, repeated re-reads of the same
+    files, and a final no_progress stop without closing the failing test.
+affected_artifacts:
+- .github/skills/verify_changes.md
+suggested_change:
+  summary: 'Strengthen the verification loop policy in the skill docs so it does more
+    than declare success/failure: when a check fails, the agent must write a one-line
+    root-cause hypothesis, choose exactly one next action, and cap repeated edits
+    to the same file at one additional cycle before escalation or replanning. This
+    is different from the prior attempt because it does not only teach ''done means
+    stop''; it adds an explicit anti-thrash gate that blocks repeated same-file retries
+    without a new diagnosis. Template-side acceptance: confirm the quality gate remains
+    green; confirm the updated wording appears in both named skill files; confirm
+    no adapter copy or generated mirror changes diverge from the template intent.
+    Reviewer note: measured as one skill swap on verify_changes; the plan_and_execute_feature
+    half is left for a later attempt, and the ''steps lt 2'' criterion was dropped
+    because the change targets thrash (tokens, time), not the number of sessions.'
+validation:
+  suggested_cases:
+  - tetris-v2
+  success_criteria:
+  - metric: objective_passed
+    operator: eq
+    value: true
+  - metric: total_tokens
+    operator: lt
+    value: 5000000
+  - metric: duration_min
+    operator: lt
+    value: 20
+confidence: medium
+links:
+  source_issue: null
+  source_pull_requests: []
+  releases: []
+  validations:
+  - hep-2026-002-verify-changes-v3-bonsai
+  guide_pull_request: null
+lifecycle:
+- state: observed
+  at: '2026-12-12T00:07:33.558808Z'
+  actor: lab
+- state: proposed
+  at: '2026-12-12T00:07:33.558808Z'
+  actor: lab
+- state: revised
+  at: '2026-12-12T00:08:14.339245Z'
+  actor: reviewer
+- state: rejected
+  at: '2026-12-12T03:23:44.538639Z'
+  actor: lab
+reproduction:
+  checked_at: '2026-12-12T00:07:33.558808Z'
+  condition_hash: sha256:2fbcc04a36bccaf2c9fa9496ec4d2bc27771ddd064381890e85b9b8eff2d4cf2
+  runs:
+  - tetris-v2-K-054
+  - tetris-v2-K-066
+  symptom_runs:
+  - tetris-v2-K-054
+  - tetris-v2-K-066
+  reproduces: true
+outcomes:
+- measured_at: '2026-12-12T03:23:44.538639Z'
+  experiment_id: hep-2026-002-verify-changes-v3-bonsai
+  executor_model: gateway/lmstudio-bonsai-27b-svr-ubt-1
+  harness: opencode
+  baseline_label: governed-verify_changes
+  candidate_label: candidate-verify_changes-v3
+  criteria:
+  - metric: objective_passed
+    operator: eq
+    value: true
+    baseline: false
+    observed: false
+    baseline_met: false
+    met: false
+  - metric: total_tokens
+    operator: lt
+    value: 5000000
+    baseline: null
+    observed: 2247799.0
+    baseline_met: false
+    met: true
+  - metric: duration_min
+    operator: lt
+    value: 20
+    baseline: 13.66
+    observed: 19.35
+    baseline_met: true
+    met: true
+  cases:
+  - case_id: tetris-v2
+    baseline:
+      runs: 3
+      passed: 2
+      median_score: 9.5
+    candidate:
+      runs: 3
+      passed: 2
+      median_score: 10.0
+    change: unchanged
+  fixed: []
+  broken: []
+  unchanged:
+  - tetris-v2
+  verdict: rejected
+  reason: missed objective_passed; could not compute total_tokens
