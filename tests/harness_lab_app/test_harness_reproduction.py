@@ -225,3 +225,49 @@ def test_reproduce_queues_runs_under_the_same_condition(lab: dict) -> None:
         "harness_source": "lab_root",
         "skills_extra": ["extra-skill"],
     }
+
+
+def test_siblings_still_running_mean_wait_before_any_llm_call(lab: dict) -> None:
+    """Review fix: running siblings have metadata but measured nothing yet."""
+    for run_id in ("c-K-002", "c-K-003"):
+        _write_run(lab["runs"], run_id, condition="h1", case="c", steps=9)
+        lab["api"][f"http://localhost:8009/api/runs/{run_id}"] = {
+            "run_id": run_id,
+            "state": "running",
+        }
+    rc = cli.main(["proposal", "--run", "c-K-001", "--api", "http://localhost:8009"])
+    assert rc == cli.EXIT_PRECONDITION
+    assert lab["calls"] == []
+    assert _proposals(lab["root"]) == []
+
+
+def test_a_sibling_the_lab_does_not_know_is_skipped(lab: dict) -> None:
+    """Review fix: a run folder with no database row is unmeasured, not an abort."""
+    for run_id in ("c-K-002", "c-K-003"):
+        _write_run(lab["runs"], run_id, condition="h1", case="c", steps=9)
+        _finished(lab, run_id)
+    _write_run(lab["runs"], "c-K-004", condition="h1", case="c", steps=9)  # no row
+    rc = cli.main(["proposal", "--run", "c-K-001", "--api", "http://localhost:8009"])
+    assert rc == cli.EXIT_OK
+    record = cli.proposals.load_all_proposals(lab["root"])[0].reproduction
+    assert record is not None and record.runs == ["c-K-002", "c-K-003"]
+
+
+def test_reproduce_pins_the_target_to_the_evidence_commit() -> None:
+    """Review fix: the target is in the condition hash as repository and commit."""
+    sha = "a" * 40
+    config = cli.reproduction_config(
+        {"case": "c", "target_repo_id": "flask", "target_commit": sha}
+    )
+    assert config["target_repo_id"] == "flask"
+    assert config["target_ref"] == sha
+    assert "target_repo_id" not in cli.reproduction_config({"case": "c"})
+
+
+def test_reproduce_refuses_a_target_without_a_full_commit(lab: dict) -> None:
+    metadata_path = lab["runs"] / "c-K-001" / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.update({"target_repo_id": "flask", "target_commit": "abc123"})
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    rc = cli.main(["reproduce", "--run", "c-K-001", "--api", "http://localhost:8009"])
+    assert rc == cli.EXIT_INVALID

@@ -26,11 +26,17 @@ The draft also needed three manual corrections before it could be measured:
 
 - **Reproduce first.**
   - `make harness-proposal` counts the other runs with the evidence's
-    `condition_hash` and case. It refuses before any LLM call when fewer than two
-    exist.
+    `condition_hash` and case, before any LLM call:
+    - with fewer than two, it refuses and points to `make harness-reproduce`;
+    - with two or more that have not finished, it says to wait. A running
+      sibling has written its metadata but measured nothing yet;
+    - a run folder the lab API has no row for (a host-side `make bench-run`) is
+      skipped as unmeasured.
   - `make harness-reproduce RUN=<id> [REPS=2]` queues the missing ones through the
     lab API, copying the evidence's run axes so they land under the same
-    condition.
+    condition. A target repository is pinned to the evidence's full commit SHA,
+    because the hash records the commit, not the ref. Evidence with a target but
+    no full commit is refused.
 - **The symptom is the prediction, inverted.**
   - After drafting, each finished sibling run is checked against the draft's
     success criteria. A sibling that misses one shows the problem.
@@ -47,6 +53,9 @@ The draft also needed three manual corrections before it could be measured:
     evidence already meets predicts nothing.
   - The metric catalog offered to the model is limited to what run artifacts
     record (`outcomes.COMPUTABLE_METRICS`).
+  - It maps thrash to `duration_min`, which every measured run has.
+    `total_tokens` is missing for a run the lab stops for being too slow, which
+    is exactly the run that thrashes.
 - **Fix what the prompt cannot guarantee.** `normalize_draft` runs after the LLM:
   - it cuts run ids back to their case;
   - it puts the evidence case first;

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -88,17 +89,34 @@ def cmd_proposal(args: argparse.Namespace, fetch: Any = None) -> int:
     case_id = str(metadata.get("case") or args.run.rsplit("-K-", 1)[0])
     api = str(args.api).rstrip("/")
     check_reproduction = not args.skip_reproduction
-    # Cheap gate before the LLM call: a problem seen once is not a problem yet
-    # (ADR-0109). The symptom check itself needs the draft's criteria.
+    # Gate before the LLM call: a problem seen once is not a problem yet
+    # (ADR-0109). Only FINISHED siblings count: a sibling that is still running
+    # has written its metadata but measured nothing yet. The symptom check
+    # itself needs the draft's criteria and runs after drafting.
     siblings = reproduction.sibling_run_ids(RUNS_DIR, args.run)
-    if check_reproduction and len(siblings) < reproduction.MIN_SIBLINGS:
-        print(
-            f"❌ '{args.run}' has {len(siblings)} other run(s) under its condition; "
-            f"confirm the problem repeats first: make harness-reproduce "
-            f"RUN={args.run} REPS={reproduction.MIN_SIBLINGS - len(siblings)} "
-            "(or SKIP_REPRODUCTION=1)."
-        )
-        return EXIT_PRECONDITION
+    sibling_records: list[outcomes.RunRecord] = []
+    if check_reproduction:
+        if len(siblings) < reproduction.MIN_SIBLINGS:
+            print(
+                f"❌ '{args.run}' has {len(siblings)} other run(s) under its "
+                "condition; confirm the problem repeats first: make "
+                f"harness-reproduce RUN={args.run} "
+                f"REPS={reproduction.MIN_SIBLINGS - len(siblings)} "
+                "(or SKIP_REPRODUCTION=1)."
+            )
+            return EXIT_PRECONDITION
+        try:
+            sibling_records = _records_for(siblings, api, fetch)
+        except (urllib.error.URLError, OSError) as exc:
+            print(f"❌ Could not read the sibling runs from {api}: {exc}")
+            return EXIT_PRECONDITION
+        if len(sibling_records) < reproduction.MIN_SIBLINGS:
+            print(
+                f"⏳ {len(sibling_records)} of {len(siblings)} other run(s) under "
+                f"this condition have finished; {reproduction.MIN_SIBLINGS} are "
+                "needed. Wait for them to finish and run this again."
+            )
+            return EXIT_PRECONDITION
     # The proposer reads every earlier attempt, grouped by problem (ADR-0108),
     # and the evidence's recorded values, to set thresholds against (ADR-0109).
     known = proposals.load_all_proposals(REPO_ROOT)
@@ -152,14 +170,9 @@ def cmd_proposal(args: argparse.Namespace, fetch: Any = None) -> int:
         print(f"❌ The drafted proposal is invalid: {exc}")
         return EXIT_INVALID
     if check_reproduction:
-        try:
-            records = _records_for(siblings, api, fetch)
-        except (urllib.error.URLError, OSError) as exc:
-            print(f"❌ Could not read the sibling runs from {api}: {exc}")
-            return EXIT_PRECONDITION
         record = reproduction.check(
             proposal.validation.success_criteria,
-            records,
+            sibling_records,
             condition_hash=evidence.condition_hash,
             checked_at=created_at,
         )
@@ -221,7 +234,14 @@ _REPRODUCED_FIELDS = (
 
 
 def reproduction_config(metadata: dict) -> dict:
-    """The run config that repeats the evidence's condition."""
+    """The run config that repeats the evidence's condition.
+
+    A target repository is part of the condition hash as repository AND
+    commit, never ref (ADR-0029). So the target is copied with `target_ref`
+    pinned to the evidence's full commit SHA, which `resolve_ref` returns
+    unchanged: a branch name would resolve to whatever was pushed since and
+    land the new runs under another condition.
+    """
     config: dict[str, Any] = {
         "case_id": str(metadata.get("case") or ""),
         "score_mode": "manual",
@@ -233,6 +253,17 @@ def reproduction_config(metadata: dict) -> dict:
     extra = sorted((metadata.get("skills_extra_hashes") or {}).keys())
     if extra:
         config["skills_extra"] = extra
+    target = str(metadata.get("target_repo_id") or "")
+    if target:
+        commit = str(metadata.get("target_commit") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise errors.LifecycleError(
+                f"the evidence ran against target '{target}' but recorded no full "
+                "commit SHA, so its condition cannot be repeated exactly",
+                exit_code=EXIT_INVALID,
+            )
+        config["target_repo_id"] = target
+        config["target_ref"] = commit
     return config
 
 
@@ -422,9 +453,20 @@ def _run_records(experiment: dict, api: str, fetch: Any) -> list[outcomes.RunRec
 
 
 def _records_for(run_ids: list[str], api: str, fetch: Any) -> list[outcomes.RunRecord]:
+    """Finished runs among ``run_ids``; one the lab has no row for is skipped.
+
+    A run folder can exist without a database row (a host-side `make
+    bench-run`), and its 404 measures nothing, as in :func:`_run_passed`.
+    """
     records = []
     for run_id in run_ids:
-        record = _run_record(fetch(f"{api}/api/runs/{run_id}"), api, fetch)
+        try:
+            run = fetch(f"{api}/api/runs/{run_id}")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                continue
+            raise
+        record = _run_record(run, api, fetch)
         if record is not None:
             records.append(record)
     return records

@@ -65,6 +65,12 @@ def test_system_prompt_constrains_metrics_to_the_catalog() -> None:
         assert offered == (name in outcomes.COMPUTABLE_METRICS), name
 
 
+def test_thrash_maps_to_duration_not_tokens() -> None:
+    # A run the lab stops for being too slow writes no token count, and that is
+    # the run that thrashes: a token criterion would read "could not compute".
+    assert "thrashing actions -> duration_min" in drafting.SYSTEM_PROMPT
+
+
 def test_normalize_draft_turns_run_ids_into_the_evidence_case() -> None:
     draft = {
         **_DRAFT,

@@ -52,8 +52,14 @@ authenticated `gh` and only runs with `CREATE=1`.
 ## Reproduce before proposing (ADR-0109)
 
 One run is an anecdote. Before drafting, `make harness-proposal` counts the
-other runs with the evidence's `condition_hash` and case, and refuses with fewer
-than two. `make harness-reproduce` queues them.
+other runs with the evidence's `condition_hash` and case:
+
+- with fewer than two, it refuses; `make harness-reproduce` queues them;
+- if two or more exist but have not finished, it says to wait;
+- a run folder the lab has no row for is skipped.
+
+`make harness-reproduce` pins a target repository to the evidence's full commit,
+because the condition hash records the commit, not the ref.
 
 After drafting, each finished sibling is checked against the draft's success
 criteria. A sibling that misses one shows the problem. The problem reproduces
