@@ -40,6 +40,23 @@ help on bugfix cases" — record it as a **finding** (**Evidence → Findings**)
 the experiment as its evidence, and write the issue from the finding. Proposals are
 generated per run; a finding is the cross-run claim, written by a person.
 
+### Measure a proposal before it ships
+
+For a change you want to measure before anyone edits the template, use the
+proposal (HEP) path. It keeps an improvement memory:
+
+1. Confirm the problem repeats: `make harness-reproduce RUN=<id>`.
+2. Draft the proposal: `make harness-proposal RUN=<id>`. It reads every earlier
+   attempt, and it refuses if the problem did not repeat.
+3. Measure a staged candidate against the current harness.
+4. Record the result: `make harness-proposal-outcome PROPOSAL=<id> EXPERIMENT=<id>`.
+   The verdict is `validated`, `rejected` or `inconclusive`.
+
+Only a `validated` proposal is worth a pull request to `ml-python-base`. A rejected
+one stays on record, so it is not proposed again. See
+[the improvement memory](harness-lifecycle/improvement-memory.md) for the loop,
+the verdict rules, and the first three cycles.
+
 ## 3. Fix and release (in `ml-python-base`)
 
 Change the skill or the rule, run that repository's gate, merge, and tag a release
@@ -70,6 +87,7 @@ case is not, however good the fix looks.
 - When to trust a proposal, and when not: [improvement methodology](harness-lifecycle/improvement-methodology.md)
 - Adopting a release step by step: [lab sync workflow](harness-lifecycle/lab-sync-workflow.md)
 - The audit → proposal → issue cycle in detail: [improvement cycle](improvement-cycle.md)
+- Proposals that remember what was tried and what happened: [improvement memory](harness-lifecycle/improvement-memory.md)
 - The rigorous form — immutable releases and a hard-gated regression suite:
   [harness lifecycle](harness-lifecycle/README.md)
 

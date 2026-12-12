@@ -3867,3 +3867,26 @@ through the repository bind; for an API-key harness it is now masked.
 - Responsive human traces use one tick per action and can reach 14.6 MB at
   7200 actions. Keep their cadence explicit; mixed-cadence ghosts are visual
   comparisons, not matched benchmark evidence.
+
+## 2026-12-12 — Improvement cycles (ADR-0108, ADR-0109)
+
+- Asking for the skill under test (`skills_invoke`) is itself a strong
+  treatment. In both cycles the invoked *control* fixed most of the evidence's
+  problem on its own: Haiku stopped at 2 sessions, and Bonsai finished two runs
+  in one session with 0.3–0.5M tokens versus 8.8M in the evidence. A refine
+  experiment's control is the evidence condition plus the invocation, not the
+  evidence condition. Read a skill rewrite against that bar.
+- One run is an anecdote. A Haiku run that drifted for 10 sessions did not
+  repeat in 3 controls. Check the problem on sibling runs (same
+  `condition_hash`) before drafting; that is the gate in ADR-0109.
+- On Bonsai 27B a tetris-v2 phase can outlast the case's phase budget, which
+  defaults to 3× the median of earlier, mostly Haiku, phases and is floored at
+  45 min. The case then stops it. That is a measured result (ADR-0080), so
+  never drop it from an outcome. It writes no `usage.json`: take wall time from
+  the run row.
+- `POST /api/experiments/{id}/launch` can take about 30 s. A shorter client
+  timeout reports failure while the launch still happens, which twice queued a
+  duplicate batch. List the experiment's runs before retrying.
+- LLM-drafted criteria need grounding: one draft named a run id as its case
+  and predicted `steps lte 180` against a cap of 10. Give the model the
+  evidence's recorded values and the computable metrics only.

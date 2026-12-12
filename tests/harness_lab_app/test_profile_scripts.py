@@ -54,6 +54,25 @@ def test_a_refinement_swaps_the_skill_and_nothing_else():
     validate_design(design.mode, _conditions(design), in_family=True)
 
 
+def test_a_governed_skill_with_underscores_gets_a_valid_experiment_id():
+    # `make refine-skill SKILL=verify_changes` used to build
+    # "refine-verify_changes-..." and the lab refused it with a 422.
+    import re
+
+    design = refine_skill.design(
+        skill="verify_changes",
+        candidate="verify_changes-v2",
+        cases=["a"],
+        model="m",
+        reps=1,
+        base_disabled=[],
+        invoke=True,
+    )
+    assert re.fullmatch(r"[a-z0-9][a-z0-9-]{1,63}", design.experiment_id)
+    assert design.experiment_id == "refine-verify-changes-verify-changes-v2-invoked"
+    assert design.family_id == "refine-verify-changes"
+
+
 def test_an_invoked_refinement_asks_each_arm_for_its_own_version():
     design = refine_skill.design(
         skill="s",

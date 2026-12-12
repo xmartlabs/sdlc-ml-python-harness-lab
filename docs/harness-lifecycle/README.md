@@ -23,7 +23,8 @@ traceability — it is not required to run the loop.
 | Doc | What it covers |
 |---|---|
 | [improvement-methodology.md](improvement-methodology.md) | The everyday loop (start here). |
-| [proposal-workflow.md](proposal-workflow.md) | Turning run evidence into a durable, sanitized HEP proposal + issue. |
+| [proposal-workflow.md](proposal-workflow.md) | Turning run evidence into a durable, sanitized HEP proposal + issue, measuring it, and the improvement memory the next proposal reads (ADR-0108). |
+| [improvement-memory.md](improvement-memory.md) | The loop with reproduction and memory, what a HEP holds, how a verdict is decided, and the first three cycles. |
 | [lab-sync-workflow.md](lab-sync-workflow.md) | Consuming an immutable template release: installed state, preview, isolated candidate worktree. |
 
 The full initiative (release contract, regression suite, adoption/rollback) lives in
@@ -35,3 +36,6 @@ The full initiative (release contract, regression suite, adoption/rollback) live
   **"Generate sanitised issue"** button (the *Sanitised issue* panel) in the web UI, or `make harness-proposal RUN=<id>`.
 - **In:** re-measuring the same case after you've improved the skill — by hand in the
   UI, or rigorously via the regression suite (`benchmarks/harness-regression-v1/`).
+  `make harness-proposal-outcome` writes what that measurement showed back into
+  the HEP, so a rejected change stays on record as a failed attempt instead of
+  being proposed again.

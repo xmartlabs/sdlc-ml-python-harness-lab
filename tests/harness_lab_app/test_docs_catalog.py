@@ -10,7 +10,12 @@ def test_list_docs_exposes_expected_fields():
         assert set(entry) == {"slug", "title", "description", "group", "file"}
     # The key operator docs are surfaced.
     slugs = {d["slug"] for d in docs}
-    assert {"web-ui", "claude-codex", "improvement-cycle"} <= slugs
+    assert {
+        "web-ui",
+        "claude-codex",
+        "improvement-cycle",
+        "improvement-memory",
+    } <= slugs
 
 
 def test_read_doc_returns_content_for_known_slug():

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from harness_lab_app.harness_lifecycle import drafting, metrics, sanitizer
+from harness_lab_app.harness_lifecycle import drafting, metrics, outcomes, sanitizer
 
 FIXED = datetime(2026, 7, 23, 12, 0, 0, tzinfo=UTC)
 
@@ -72,8 +72,10 @@ def _items() -> list[dict]:
 
 
 def test_group_system_prompt_constrains_metrics_to_the_catalog() -> None:
+    # Only metrics the run artifacts record are offered (ADR-0109).
     for name in metrics.MEASURABLE_METRICS:
-        assert name in drafting.GROUP_SYSTEM_PROMPT
+        offered = f"{name} (" in drafting.GROUP_SYSTEM_PROMPT
+        assert offered == (name in outcomes.COMPUTABLE_METRICS), name
 
 
 def test_harness_target_surface_single_harness_hits_its_adapter() -> None:

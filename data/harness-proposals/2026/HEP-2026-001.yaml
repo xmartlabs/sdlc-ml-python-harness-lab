@@ -1,0 +1,139 @@
+schema_version: 1
+proposal_id: HEP-2026-001
+title: Tighten scope guardrails to prevent extra-file drift and verification thrash
+status: inconclusive
+created_at: '2026-12-11T19:41:46.724574Z'
+problem_id: PRB-2026-001
+problem_name: scope drift and verification thrash
+source:
+  repository: xmartlabs/sdlc-ml-python-harness-lab
+  runs:
+  - run_id: tetris-v2-K-057
+    condition_hash: sha256:f97586cab5bedd8d0e6d112f7e091ea7fe0455d146f71b5896417a69bb41bf22
+    artifacts:
+      audit: data/runs/tetris-v2-K-057/audit.md
+      metadata_sha256: sha256:41c9079e129ce9ba3f311ac9da858afd3da3309befede1f26699eb40d2dab01c
+observation:
+  failure_mode: The agent completed the benchmark successfully only after broad scope
+    expansion and repeated re-reading/testing, while also creating extra artifacts
+    outside the minimal contract (docs/tests/memory changes). This indicates the harness
+    did not sufficiently constrain single-scope execution or discourage iterative
+    thrash once the core objective was met.
+  expected_behavior: For single-file or narrowly scoped benchmark runs, the agent
+    should stay within the declared artifact set, avoid creating unrelated docs/tests/memory
+    files unless explicitly required, and converge with fewer redundant tool cycles
+    before stopping after verification.
+  evidence_summary: The run shows repeated reads of the same files, repeated pytest/smoke
+    verification after small increments, and explicit creation of additional artifacts
+    beyond the prompt minimum (`test_main.py`, `docs/tetris.md`, and memory writes).
+    The audit also notes the session ended by budget exhaustion rather than a clean,
+    explicit completion, suggesting efficiency guardrails were too weak.
+affected_artifacts:
+- .github/skills/verify_changes.md
+suggested_change:
+  summary: 'Teach verify_changes to decide that the work IS done, not only that it
+    is correct. Add a ''Done means stop'' rule: check the task''s stated requirements
+    and named checks, not a wish list; when every stated requirement is implemented
+    and every named check passes, say so plainly and emit the task''s completion marker
+    if it defines one; do not add features, refactors, docs or extra test files the
+    task did not ask for; do not re-run passing gates or re-read unchanged files looking
+    for more work. Add a ''Stay in the requested artifact set'' rule: create or edit
+    only the files the task names or strictly needs; new docs, test suites, helpers
+    or memory notes need the task to ask for them. Sharpen the description so the
+    skill is also used to decide completion. Reviewer note: retargeted from the subagent
+    and workflow docs the draft named, because a single-agent run never loads the
+    subagent files, while the task prompt already sends the agent to verify_changes
+    before it considers the work done. Template-side acceptance: (1) .github/skills/verify_changes.md
+    carries both rules; (2) make check-sync regenerates identical adapter copies;
+    (3) make check stays green.'
+validation:
+  suggested_cases:
+  - tetris-v2
+  success_criteria:
+  - metric: steps
+    operator: lte
+    value: 4
+  - metric: cost_usd
+    operator: lte
+    value: 1.0
+  - metric: objective_passed
+    operator: eq
+    value: true
+confidence: medium
+links:
+  source_issue: null
+  source_pull_requests: []
+  releases: []
+  validations:
+  - refine-verify-changes-verify-changes-v2-invoked
+  guide_pull_request: null
+lifecycle:
+- state: observed
+  at: '2026-12-11T19:41:46.724574Z'
+  actor: lab
+- state: proposed
+  at: '2026-12-11T19:41:46.724574Z'
+  actor: lab
+- state: revised
+  at: '2026-12-11T19:43:04.660581Z'
+  actor: reviewer
+- state: inconclusive
+  at: '2026-12-11T20:47:34.218181Z'
+  actor: lab
+outcomes:
+- measured_at: '2026-12-11T20:47:34.218181Z'
+  experiment_id: refine-verify-changes-verify-changes-v2-invoked
+  executor_model: claude-haiku-4-5-20251001
+  harness: claude
+  baseline_label: governed-verify_changes
+  candidate_label: candidate-verify_changes-v2
+  criteria:
+  - metric: steps
+    operator: lte
+    value: 4
+    baseline: 2.0
+    observed: 2.0
+    baseline_met: true
+    met: true
+  - metric: cost_usd
+    operator: lte
+    value: 1.0
+    baseline: 0.417
+    observed: 0.319
+    baseline_met: true
+    met: true
+  - metric: objective_passed
+    operator: eq
+    value: true
+    baseline: true
+    observed: true
+    baseline_met: true
+    met: true
+  cases:
+  - case_id: cli-textstats-v1
+    baseline:
+      runs: 3
+      passed: 3
+      median_score: null
+    candidate:
+      runs: 3
+      passed: 3
+      median_score: null
+    change: unchanged
+  - case_id: tetris-v2
+    baseline:
+      runs: 3
+      passed: 3
+      median_score: 10.0
+    candidate:
+      runs: 3
+      passed: 3
+      median_score: 10.0
+    change: unchanged
+  fixed: []
+  broken: []
+  unchanged:
+  - cli-textstats-v1
+  - tetris-v2
+  verdict: inconclusive
+  reason: the baseline already met every criterion
