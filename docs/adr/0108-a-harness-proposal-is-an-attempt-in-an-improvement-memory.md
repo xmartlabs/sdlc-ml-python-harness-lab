@@ -71,7 +71,9 @@ tiers), which is the paper's cross-model setting.
   - Outcomes are append-only. The same attempt measured on another model adds a
     second outcome instead of replacing the first.
 - **The verdict is explicit, and quality comes first (ADR-0086).**
-  - **rejected:** a case broke, or no case moved and a criterion was missed.
+  - **rejected:** a case broke, or no case moved and a criterion was missed on
+    values both arms recorded. A known miss outranks a criterion that could not
+    be computed.
   - **validated:** a case was fixed, or a criterion the baseline missed is now met
     with every other criterion held.
   - **inconclusive:** the baseline already met every criterion and no case moved,

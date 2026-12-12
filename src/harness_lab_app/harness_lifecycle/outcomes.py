@@ -6,7 +6,8 @@ back into a few comparable metrics, checks every criterion on both arms, takes t
 per-case movement (fixed / broken / unchanged), and decides a verdict (ADR-0108):
 
 - **rejected** — a case broke (quality comes first, ADR-0086: any drop rejects),
-  or no case moved and the candidate missed a criterion.
+  or no case moved and the candidate missed a criterion it could be checked on
+  (even if another criterion could not be computed).
 - **validated** — a case was fixed, or no case moved and a criterion the baseline
   missed is now met with every other criterion held. A fixed case wins over a
   missed or uncomputable prediction; the miss stays visible in ``criteria``.
@@ -287,10 +288,15 @@ def _verdict(
         if unknown:
             notes.append(f"could not compute {', '.join(unknown)}")
         return "validated", "; ".join(notes)
+    # A prediction checked on both arms and missed is a result; a criterion the
+    # runs could not compute is only an absence, so it must not hide that miss.
+    if missed:
+        notes = [f"missed {', '.join(missed)}"]
+        if unknown:
+            notes.append(f"could not compute {', '.join(unknown)}")
+        return "rejected", "; ".join(notes)
     if unknown:
         return "inconclusive", f"could not compute {', '.join(unknown)}"
-    if missed:
-        return "rejected", f"missed {', '.join(missed)}"
     newly_met = [c.metric for c in criteria if not c.baseline_met]
     if newly_met:
         return "validated", f"met {', '.join(newly_met)}"

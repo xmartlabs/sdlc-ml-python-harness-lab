@@ -302,3 +302,54 @@ def test_proposal_outcome_without_both_arms_is_a_precondition(
         cli.cmd_proposal_outcome(args, fetch=responses.__getitem__)
         == cli.EXIT_PRECONDITION
     )
+
+
+def test_a_run_stopped_for_being_too_slow_counts_as_a_failed_attempt(
+    tmp_path: Path, wired: str
+) -> None:
+    """ADR-0080: too slow is a result about the agent; a lab failure is not."""
+    for run_id in ("case-a-K-001", "case-a-K-002", "case-a-K-003"):
+        run_dir = tmp_path / "data" / "runs" / run_id
+        run_dir.mkdir(parents=True)
+        (run_dir / "metadata.json").write_text(json.dumps({"case": "case-a"}))
+    experiment = {
+        "conditions": [
+            {"label": "v1", "role": "control"},
+            {"label": "v2", "role": "treatment"},
+        ],
+        "runs": [
+            {
+                "run_id": "case-a-K-001",
+                "condition_label": "v1",
+                "state": "failed",
+                "failure_reason": "Phase too slow: it ran past its expected time",
+                "started_at": "2026-12-11T20:00:00",
+                "ended_at": "2026-12-11T21:30:00",
+            },
+            {
+                "run_id": "case-a-K-002",
+                "condition_label": "v1",
+                "state": "failed",
+                "failure_reason": "Model endpoint failing: 522",
+            },
+            {
+                "run_id": "case-a-K-003",
+                "condition_label": "v2",
+                "state": "completed",
+                "score": 9,
+            },
+        ],
+    }
+
+    def fetch(url: str) -> dict:
+        if url.endswith("/api/experiments/exp-1"):
+            return experiment
+        if url.endswith("case-a-K-003/validation"):
+            return {"objective": {"passed": True}}
+        raise urllib.error.HTTPError(url, 404, "no validation", None, None)  # type: ignore[arg-type]
+
+    records = cli._run_records(experiment, "http://lab", fetch)
+    assert [r.run_id for r in records] == ["case-a-K-001", "case-a-K-003"]
+    slow = records[0]
+    assert slow.passed is False
+    assert slow.metrics["duration_min"] == 90.0

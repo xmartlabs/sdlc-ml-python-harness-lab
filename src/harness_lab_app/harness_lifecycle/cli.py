@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from harness_lab_app import run_failures
 from harness_lab_app.config import get_settings
 from harness_lab_app.harness_lifecycle import (
     drafting,
@@ -352,11 +353,34 @@ def _arm_labels(experiment: dict, args: argparse.Namespace) -> tuple[str, str]:
     return control, treatment
 
 
+def _minutes_between(started: str | None, ended: str | None) -> float | None:
+    if not started or not ended:
+        return None
+    try:
+        delta = datetime.fromisoformat(ended) - datetime.fromisoformat(started)
+    except ValueError:
+        return None
+    return round(delta.total_seconds() / 60.0, 2)
+
+
 def _run_record(
     run: dict, api: str, fetch: Any, *, arm: str = ""
 ) -> outcomes.RunRecord | None:
-    """One finished run (an API run row) as a :class:`outcomes.RunRecord`."""
-    if run.get("state") not in outcomes.FINISHED_STATES:
+    """One measured run (an API run row) as a :class:`outcomes.RunRecord`.
+
+    A run counts when it finished, or when it failed for a reason that is a
+    result about the agent — too slow, stalled, its own error (ADR-0080). Only
+    lab failures (endpoint down, lease lost, executor error) are left out:
+    dropping a run stopped for being too slow would hide exactly the runs that
+    show a thrash problem. A measured failure without an objective verdict
+    counts as not passed.
+    """
+    state = run.get("state")
+    reason = run.get("failure_reason")
+    failed_measured = (
+        state == "failed" and bool(reason) and not run_failures.is_unmeasured(reason)
+    )
+    if state not in outcomes.FINISHED_STATES and not failed_measured:
         return None
     run_id = str(run["run_id"])
     run_dir = RUNS_DIR / run_id
@@ -365,17 +389,26 @@ def _run_record(
         return None
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     passed = _run_passed(api, run_id, fetch)
+    if failed_measured and passed is None:
+        passed = False
+    metrics = outcomes.run_metrics(
+        run_dir,
+        score=run.get("score"),
+        passed=passed,
+        interventions=int(run.get("interventions") or 0),
+    )
+    if "duration_min" not in metrics:
+        # A run stopped mid-phase writes no usage.json; its wall time is still
+        # known from the run row.
+        minutes = _minutes_between(run.get("started_at"), run.get("ended_at"))
+        if minutes is not None:
+            metrics["duration_min"] = minutes
     return outcomes.RunRecord(
         run_id=run_id,
         case_id=str(metadata.get("case") or run_id.rsplit("-K-", 1)[0]),
         arm=arm,
         passed=passed,
-        metrics=outcomes.run_metrics(
-            run_dir,
-            score=run.get("score"),
-            passed=passed,
-            interventions=int(run.get("interventions") or 0),
-        ),
+        metrics=metrics,
     )
 
 

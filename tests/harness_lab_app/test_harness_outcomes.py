@@ -123,6 +123,17 @@ def test_a_metric_the_runs_lack_is_inconclusive_not_failed() -> None:
     assert result.criteria[0].observed is None
 
 
+def test_a_known_miss_is_not_hidden_by_an_unknown_metric() -> None:
+    passed = SuccessCriterion(metric="objective_passed", operator="eq", value=True)
+    runs = [
+        _run("v1", "a", False, objective_passed=False),
+        _run("v2", "a", False, objective_passed=False, total_tokens=900),
+    ]
+    result = _outcome(_proposal([passed, TOKENS_DOWN]), runs)
+    assert result.verdict == "rejected"
+    assert result.reason == "missed objective_passed; could not compute total_tokens"
+
+
 def test_a_case_is_fixed_only_when_every_candidate_repetition_passes() -> None:
     runs = [
         _run("v1", "a", False),

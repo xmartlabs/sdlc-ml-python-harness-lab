@@ -92,14 +92,21 @@ memory:
   Outcomes are append-only, so measuring the same attempt on another model adds
   a result instead of replacing one.
 - **Verdicts.**
-  - `rejected`: a case broke, or no case moved and a criterion was missed.
+  - `rejected`: a case broke, or no case moved and a criterion was missed. A
+    known miss outranks a criterion that could not be computed.
   - `validated`: a case was fixed, or a criterion the baseline missed is now met.
   - `inconclusive`: the baseline already met every criterion, or a criterion
     could not be computed from the run artifacts.
 
   The proposal status follows the newest verdict.
 
-Only finished runs count: `completed`, or `awaiting_manual_score` (executed and validated, rubric score pending — `composite` is then unknown). Each criterion is pooled over the
+Only measured runs count, for outcomes and for the reproduction check alike:
+
+- `completed`;
+- `awaiting_manual_score` (executed and validated, rubric score pending, so `composite` is unknown);
+- `failed` for a reason that is a result about the agent: too slow, stalled, or its own error (ADR-0080). It counts as not passed, and its wall time comes from the run row when it wrote no `usage.json`.
+
+Lab failures (endpoint down, lease lost, executor error) measure nothing and are left out. Dropping runs stopped for being too slow would hide exactly the runs that show a thrash problem. Each criterion is pooled over the
 proposal's `suggested_cases` that ran, or over every case if none did:
 
 - a median for amounts;

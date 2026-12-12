@@ -65,6 +65,11 @@ The draft also needed three manual corrections before it could be measured:
   opened from the host.
 - A sibling with no value for a criterion's metric neither shows nor clears the
   symptom. Criteria limited to computable metrics make that rare.
+- A run the case stopped for being too slow is a result, not noise (ADR-0080).
+  Sibling checks and outcomes count it as not passed, with its wall time from
+  the run row. Only lab failures are left out. Bonsai showed why this matters:
+  its slowest reproduction run (K-067) was cut by the phase budget, and dropping
+  it would have hidden the thrash the proposal is about.
 - Reproduction is judged against the draft's own criteria. A badly chosen
   criterion can still pass the gate. The evidence block makes that less likely,
   and the reviewer still reads the YAML.
