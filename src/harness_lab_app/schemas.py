@@ -549,11 +549,14 @@ class RunContinueRequest(BaseModel):
     """Continue a terminal run with a follow-up prompt (ADR-0026).
 
     ``max_steps`` left unset inherits the parent's budget, which is what the
-    operator picked for this case in the first place.
+    operator picked for this case in the first place. ``executor_model`` left
+    unset keeps the parent's model; set, the child continues with that model in
+    the same harness.
     """
 
     prompt: str
     max_steps: int | None = None
+    executor_model: str | None = None
 
     @field_validator("prompt")
     @classmethod

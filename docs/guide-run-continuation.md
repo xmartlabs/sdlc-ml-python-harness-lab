@@ -34,7 +34,15 @@ continuations.
   7200s timeout, a cancel mid-step. That second case is the one most worth
   rescuing.
 - **The arm.** Harness, planner and executor models, prompt variant, dry-run
-  flag, and the skills ablation. The prompt is the only deliberate difference.
+  flag, and the skills ablation. The prompt is the only deliberate difference,
+  unless you pick another **Model** in the panel.
+- **Another model, if you ask.** The panel's *Model* field suggests the same
+  harness's models and also takes a typed id. Left empty, the child keeps the
+  parent's model. A new model gets the workspace one model built: an
+  `opencity3d-v1` run by `gpt-6.2-sol` can be continued by `gpt-6.2-astra`.
+  The reasoning effort is kept only with the same model, since each model takes
+  its own levels, and preflight checks the new model as for any run. The child's
+  log says `Continues run <parent> with <model>`.
 - **Nothing else.** The child owns its own `data/runs/<id>/` with its own step
   logs, `usage.json`, validation and score. Cost and steps are never merged
   across a chain.

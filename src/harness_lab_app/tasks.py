@@ -15,6 +15,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import Empty, Queue
 from typing import TYPE_CHECKING, Any
@@ -2936,6 +2937,69 @@ def stop_sandbox(run_id: str, kind: str) -> None:
         shutil.rmtree(settings.sandbox_dir(run_id, kind))
     with Session(engine) as session:
         SandboxService(session).mark_stopped(run_id, kind)
+
+
+# A sandbox whose start was queued a moment ago has no container yet.
+SANDBOX_START_GRACE = timedelta(minutes=3)
+
+
+def reconcile_sandbox_rows(
+    client: Any, session: Session, now: datetime | None = None
+) -> dict[str, int]:
+    """Match the sandbox rows to the containers docker actually has.
+
+    A row the lab still counts as up, with no running container, is marked
+    stopped: the container died or was removed outside the lab, and the row
+    would otherwise show as up forever. A ``harness-sandbox-`` container no
+    active row expects is removed, since nothing in the lab would ever stop it.
+    A row still starting within ``SANDBOX_START_GRACE`` is left alone.
+    """
+    now = now or datetime.now(UTC)
+    containers = {
+        container.name: container
+        for container in client.containers.list(
+            all=True, filters={"name": "harness-sandbox-"}
+        )
+    }
+    up = {name for name, item in containers.items() if item.status == "running"}
+    service = SandboxService(session)
+    expected: set[str] = set()
+    cleared = 0
+    for row in service.list_active():
+        name = _sandbox_container_name(row.run_id, row.kind)
+        updated = row.updated_at
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=UTC)
+        if name in up or (
+            row.status == "starting" and now - updated < SANDBOX_START_GRACE
+        ):
+            expected.add(name)
+            continue
+        service.mark_stopped(row.run_id, row.kind)
+        with contextlib.suppress(Exception):
+            shutil.rmtree(get_settings().sandbox_dir(row.run_id, row.kind))
+        cleared += 1
+    removed = 0
+    for name, container in containers.items():
+        if name in expected:
+            continue
+        with contextlib.suppress(Exception):
+            container.remove(force=True)
+            removed += 1
+    return {"cleared": cleared, "removed": removed}
+
+
+@celery_app.task(name="harness_lab_app.tasks.reconcile_sandboxes", acks_late=True)
+def reconcile_sandboxes() -> dict[str, int]:
+    """System → Active now's check: sandbox rows against real containers."""
+    init_db()
+    if get_settings().execution_backend != "docker":
+        return {"cleared": 0, "removed": 0}
+    import docker  # local import: only the worker needs the socket
+
+    client = docker.from_env()
+    with Session(engine) as session:
+        return reconcile_sandbox_rows(client, session)
 
 
 @celery_app.task(name="harness_lab_app.tasks.cleanup_run_container", acks_late=True)

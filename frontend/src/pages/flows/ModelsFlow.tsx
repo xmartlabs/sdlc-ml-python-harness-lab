@@ -21,7 +21,7 @@ import {
 } from "../../components/guide/guideData";
 import { armLabel, HarnessModelChooser } from "../../components/guide/HarnessModelChooser";
 import { groupCases } from "../../caseGroups.mjs";
-import type { CaseGroup } from "../../caseGroups.mjs";
+import { CASE_GROUP_MESSAGES } from "../../caseGroupLabels";
 import { caseLanguages, languageLabel, languageOverrides, offersLanguages } from "../../caseLanguages.mjs";
 import { defineMessages, pickMessages, useMessages } from "../../i18n";
 import type { HarnessLevel } from "../../components/guide/guideData";
@@ -189,26 +189,9 @@ const MESSAGES = defineMessages({
   }
 });
 
-const GROUP_MESSAGES = defineMessages<Record<CaseGroup, { title: string; hint: string }>>({
-  en: {
-    code: { title: "Code", hint: "Build, fix and SWE-bench tasks graded by tests" },
-    review: { title: "Review & audit", hint: "Read code and report findings, without changing it" },
-    game_3d: { title: "3D games", hint: "Godot builds in their own image, 30 to 75 min per run" },
-    gameplay: { title: "Gameplay", hint: "The model plays a fixed game, decision by decision" },
-    healthtech: { title: "Healthtech", hint: "Interviews a synthetic patient, writes a summary or answers health questions" }
-  },
-  es: {
-    code: { title: "Código", hint: "Construir, corregir y SWE-bench, evaluados con tests" },
-    review: { title: "Revisión y auditoría", hint: "Leer código y reportar hallazgos, sin modificarlo" },
-    game_3d: { title: "Juegos 3D", hint: "Builds de Godot en su propia imagen, 30 a 75 min por corrida" },
-    gameplay: { title: "Gameplay", hint: "El modelo juega un juego fijo, decisión por decisión" },
-    healthtech: { title: "Healthtech", hint: "Entrevista a un paciente sintético, escribe un resumen o responde preguntas de salud" }
-  }
-});
-
 /** The *Which case?* cards of every guided flow, shelved by kind of case. */
 export function caseOptions(cases: CaseRecord[]): GuideOption[] {
-  const groups = pickMessages(GROUP_MESSAGES);
+  const groups = pickMessages(CASE_GROUP_MESSAGES);
   return groupCases(cases).flatMap(({ group, items }) =>
     items.map((row) => ({
       id: row.case_id,

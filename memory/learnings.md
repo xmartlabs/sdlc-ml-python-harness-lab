@@ -3890,3 +3890,13 @@ through the repository bind; for an API-key harness it is now masked.
 - LLM-drafted criteria need grounding: one draft named a run id as its case
   and predicted `steps lte 180` against a cap of 10. Give the model the
   evidence's recorded values and the computable metrics only.
+- Sandbox rows drift from docker: a container removed outside the lab leaves
+  its row at `running` (nine stale rows on 2026-12-12). System → Active now
+  reconciles them through the worker (ADR-0111).
+- To check which models a pinned codex CLI knows, read its bundled catalog
+  inside the runner image: `codex debug models --bundled`. `gpt-6.3-astra`
+  needed 0.177.3. The Dockerfile pin and `MIN_NATIVE_CLI_VERSION` must move
+  together (a test enforces it).
+- Godot run by an agent with `HOME` in the workspace leaves logs under
+  `.local/share/godot/`, and the opencity3d `own_code` check fails on them. Ask
+  the agent to delete `.local/` and `.cache/` before it finishes.

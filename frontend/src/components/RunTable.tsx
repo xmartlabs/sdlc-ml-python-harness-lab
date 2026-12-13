@@ -8,6 +8,9 @@ import {
   runAttemptSuffix,
   shortInstanceLabel
 } from "../caseLabels";
+import { CASE_GROUPS, caseGroup } from "../caseGroups.mjs";
+import type { CaseGroup } from "../caseGroups.mjs";
+import { CASE_GROUP_MESSAGES } from "../caseGroupLabels";
 import { formatDuration, formatRelative, formatRunDate, parseApiDate } from "../dates";
 import { defineMessages, pickMessages, useMessages } from "../i18n";
 import { EmptyState } from "./EmptyState";
@@ -34,6 +37,7 @@ type RunRow = {
   caseId: string;
   created: number;
   createdTooltip: string;
+  group: CaseGroup;
   harness: string;
   improvements: RunRecord["improvements"];
   model: string;
@@ -104,6 +108,7 @@ const MESSAGES = defineMessages({
     showAllRuns: "Show all runs",
     search: "Search",
     searchPlaceholder: "Case title, run id, model…",
+    group: "Type",
     harness: "Harness",
     state: "State",
     all: "All",
@@ -186,6 +191,7 @@ const MESSAGES = defineMessages({
     showAllRuns: "Mostrar todas las corridas",
     search: "Buscar",
     searchPlaceholder: "Título del caso, id de corrida, modelo…",
+    group: "Tipo",
     harness: "Arnés",
     state: "Estado",
     all: "Todas",
@@ -326,6 +332,7 @@ function buildRow(run: RunRecord, caseById: Map<string, CaseRecord>): RunRow {
     caseId,
     created: parseApiDate(run.created_at)?.getTime() ?? 0,
     createdTooltip: createdTooltip(run),
+    group: caseGroup(caseRecord),
     harness: commandFlag(run.command, "--harness"),
     improvements: run.improvements,
     model: commandFlag(run.command, "--executor-model").replace(/^gateway\//, ""),
@@ -362,6 +369,7 @@ function compareRows(a: RunRow, b: RunRow, key: SortKey): number {
 
 export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: RunTableProps) {
   const m = useMessages(MESSAGES);
+  const groupLabels = useMessages(CASE_GROUP_MESSAGES);
   const { runId: activeRunId } = useParams();
   // The home page's attention items promise a filtered list — "4 experiment
   // runs failed" leading to every run ever would be the kind of CTA that
@@ -372,6 +380,7 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
   const [rowActionError, setRowActionError] = useState<string | null>(null);
   const [pendingRowId, setPendingRowId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [groupFilter, setGroupFilter] = useState("all");
   const [harnessFilter, setHarnessFilter] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("created");
@@ -384,6 +393,11 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
   const caseById = useMemo(() => new Map(cases.map((item) => [item.case_id, item])), [cases]);
   const rows = useMemo(() => runs.map((run) => buildRow(run, caseById)), [caseById, runs]);
 
+  // The same shelves as the *Which case?* step, only those with runs.
+  const groupOptions = useMemo(
+    () => CASE_GROUPS.filter((group) => rows.some((row) => row.group === group)),
+    [rows]
+  );
   const harnessOptions = useMemo(
     () => [...new Set(rows.map((row) => row.harness).filter(Boolean))].sort(),
     [rows]
@@ -396,6 +410,9 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return rows.filter((row) => {
+      if (groupFilter !== "all" && row.group !== groupFilter) {
+        return false;
+      }
       if (harnessFilter !== "all" && row.harness !== harnessFilter) {
         return false;
       }
@@ -431,7 +448,7 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
         .toLowerCase()
         .includes(needle);
     });
-  }, [attentionFilter, harnessFilter, query, rows, stateFilter]);
+  }, [attentionFilter, groupFilter, harnessFilter, query, rows, stateFilter]);
 
   const sorted = useMemo(() => {
     const factor = sortDirection === "asc" ? 1 : -1;
@@ -459,6 +476,7 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
 
   const resetFilters = () => {
     setQuery("");
+    setGroupFilter("all");
     setHarnessFilter("all");
     setStateFilter("all");
     setPage(1);
@@ -502,6 +520,7 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
 
   const isFiltered =
     query.trim() !== "" ||
+    groupFilter !== "all" ||
     harnessFilter !== "all" ||
     stateFilter !== "all" ||
     attentionFilter !== "";
@@ -546,6 +565,23 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
               placeholder={m.searchPlaceholder}
               value={query}
             />
+          </label>
+          <label className="toolbar-field">
+            <span className="sidebar-label">{m.group}</span>
+            <select
+              onChange={(event) => {
+                setGroupFilter(event.target.value);
+                setPage(1);
+              }}
+              value={groupFilter}
+            >
+              <option value="all">{m.all}</option>
+              {groupOptions.map((group) => (
+                <option key={group} value={group}>
+                  {groupLabels[group].title}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="toolbar-field">
             <span className="sidebar-label">{m.harness}</span>

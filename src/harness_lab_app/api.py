@@ -21,6 +21,7 @@ from fastapi import (
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from harness_lab_app.activity_api import activity_router
 from harness_lab_app.adhoc_api import adhoc_router
 from harness_lab_app.artifact_service import ArtifactService
 from harness_lab_app.attribution_service import AttributionService
@@ -503,6 +504,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SessionMiddleware)
     app.include_router(local_router)
     app.include_router(adhoc_router)
+    app.include_router(activity_router)
     app.include_router(racing_router)
     app.include_router(racing_evidence_router)
     app.include_router(comparison_router)
@@ -3694,7 +3696,7 @@ def create_app() -> FastAPI:
         """Queue a child run seeded from this run's workspace (ADR-0026)."""
         try:
             return RunService(session, enqueue=enqueue_run).continue_run(
-                run_id, payload.prompt, payload.max_steps
+                run_id, payload.prompt, payload.max_steps, payload.executor_model
             )
         except RunContinueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

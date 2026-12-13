@@ -1,6 +1,6 @@
 # ADR-0026: A continuation is a child run, not a reopened one
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [ADR-0110](0110-a-continuation-may-hand-the-workspace-to-another-model.md): a continuation may change the model.
 - **Date:** 2026-08-24
 - **Deciders:** Marcos Soto
 - **Related:** [ADR-0006](0006-auto-incremental-run-ids.md),

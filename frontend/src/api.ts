@@ -1,4 +1,5 @@
 import type {
+  ActivityReport,
   AdhocApplyCheck,
   AdhocPatch,
   AdhocRunRecord,
@@ -835,10 +836,15 @@ export const api = {
   cloneRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${runId}/clone`, { method: "POST" }),
   // Queues a child run seeded from this run's workspace (ADR-0026).
-  continueRun: (runId: string, prompt: string, maxSteps?: number) =>
+  // An empty or missing executorModel keeps the parent's model.
+  continueRun: (runId: string, prompt: string, maxSteps?: number, executorModel?: string) =>
     request<RunRecord>(`/api/runs/${runId}/continue`, {
       method: "POST",
-      body: JSON.stringify({ prompt, max_steps: maxSteps ?? null })
+      body: JSON.stringify({
+        prompt,
+        max_steps: maxSteps ?? null,
+        executor_model: executorModel || null
+      })
     }),
   deleteRun: (runId: string, force = false) =>
     request<void>(`/api/runs/${runId}?force=${force ? "true" : "false"}`, { method: "DELETE" }),
@@ -920,6 +926,9 @@ export const api = {
     request<{ status: string }>(`/api/runs/${runId}/sandbox?kind=${kind}`, {
       method: "DELETE"
     }),
+  getActivity: () => request<ActivityReport>("/api/activity"),
+  reconcileActivity: () =>
+    request<{ status: string }>("/api/activity/reconcile", { method: "POST" }),
   readHealth: () => request<HealthReport>("/api/health/detail"),
   listNativeClis: () =>
     request<{ clis: NativeCliStatus[] }>("/api/harness/clis"),
