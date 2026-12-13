@@ -547,7 +547,7 @@ def test_preflight_accepts_a_signed_in_runner(
     _connect(harness)
     facts = {
         "runner_image_present": True,
-        "cli_versions": {"codex": "0.171.0", "gemini": "0.70.0"},
+        "cli_versions": {"codex": "0.177.3", "gemini": "0.70.0"},
     }
     service = _service(monkeypatch, "docker", facts)
 
@@ -562,7 +562,7 @@ def test_preflight_accepts_a_signed_in_runner(
         ({"runner_image_present": True, "cli_versions": {}}, "no codex CLI"),
         (
             {"runner_image_present": True, "cli_versions": {"codex": "0.120.0"}},
-            "verified on 0.171.0",
+            "verified on 0.177.3",
         ),
     ],
 )
@@ -593,7 +593,7 @@ def test_preflight_refuses_an_api_key_session_and_a_gateway_model(
     monkeypatch.setenv("HARNESS_LAB_AUTH_DIR", str(tmp_path))
     root = native_auth.ensure_session_dir("codex")
     (root / "auth.json").write_text(json.dumps({"OPENAI_API_KEY": "sk-1"}))
-    facts = {"runner_image_present": True, "cli_versions": {"codex": "0.171.0"}}
+    facts = {"runner_image_present": True, "cli_versions": {"codex": "0.177.3"}}
     service = _service(monkeypatch, "docker", facts)
 
     with pytest.raises(RunPreflightError, match="per token"):
@@ -663,7 +663,7 @@ def test_the_native_catalog_offers_only_verified_ids_and_no_gateway_claim() -> N
         for model in catalog[harness]:
             assert model["on_gateway"] is None  # a gateway card says nothing here
             assert model["source"].startswith(
-                ("codex-cli 0.171.0", "gemini-cli 0.70.0")
+                ("codex-cli 0.171.0", "codex-cli 0.177.3", "gemini-cli 0.70.0")
             )
             assert model["effort_levels"] == []
 

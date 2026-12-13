@@ -806,6 +806,35 @@ export type SandboxRecord = {
   error: string | null;
 };
 
+// What the lab has running now (GET /api/activity), for System → Active now.
+export type ActiveRun = {
+  run_id: string;
+  state: RunState;
+  case_id: string;
+  harness: string;
+  model: string;
+  lane: string;
+  experiment_id: string | null;
+  cancel_requested: boolean;
+  created_at: string;
+  started_at: string | null;
+};
+
+export type ActiveSandbox = {
+  run_id: string;
+  kind: SandboxRecord["kind"];
+  status: "starting" | "running";
+  url: string;
+  container_name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ActivityReport = {
+  runs: ActiveRun[];
+  sandboxes: ActiveSandbox[];
+};
+
 export type HarnessSkill = {
   name: string;
   kind: string;

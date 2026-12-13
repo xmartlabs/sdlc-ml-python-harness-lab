@@ -139,6 +139,8 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0107 — A pooled gateway alias is its own arm](0107-a-pooled-gateway-alias-is-its-own-arm.md)
 - [0108 — A harness proposal is an attempt in an improvement memory](0108-a-harness-proposal-is-an-attempt-in-an-improvement-memory.md)
 - [0109 — A proposal waits until its problem reproduces](0109-a-proposal-waits-until-its-problem-reproduces.md)
+- [0110 — A continuation may hand the workspace to another model](0110-a-continuation-may-hand-the-workspace-to-another-model.md)
+- [0111 — Active now lists what runs, and reconciles sandboxes with docker](0111-active-now-reconciles-sandboxes-with-docker.md)
 
 ## Why ADRs exist
 

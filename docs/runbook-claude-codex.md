@@ -53,7 +53,7 @@ Runs → New run** for a single run:
    - claude → Claude Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.2, then the
      previous generation; a model your gateway does not serve is marked
    - codex → the ids in the pinned CLI's own catalog (`codex debug models
-     --bundled`, codex-cli 0.171.0): GPT-6.2-Sol, GPT-6.2-Astra, GPT-6.1 Terra,
+     --bundled`, codex-cli 0.177.3): GPT-6.2-Sol, GPT-6.3-Astra, GPT-6.1 Terra,
      then the previous generation. Leave it empty for the CLI's default.
    - gemini → Auto, Gemini 2.5 Pro, Gemini 3.5 Flash, Gemini 3.1 Flash-Lite
      (`gemini --list-models`, gemini-cli 0.70.0).

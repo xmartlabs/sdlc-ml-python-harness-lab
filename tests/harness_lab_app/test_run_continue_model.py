@@ -1,0 +1,96 @@
+"""A continuation can hand the workspace to another model (RunService.continue_run)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from sqlmodel import Session, SQLModel, create_engine
+
+from harness_lab_app import run_service as run_service_module
+from harness_lab_app.models import Case, CaseType, RunEvent
+from harness_lab_app.run_service import RunService
+from harness_lab_app.schemas import RunConfigCreate, RunCreate
+
+
+@pytest.fixture
+def service(monkeypatch):
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}
+    )
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(
+        run_service_module, "continuation_source_dir", lambda _run_id: Path("/x")
+    )
+    with Session(engine) as session:
+        session.add(
+            Case(
+                case_id="opencity3d-v1",
+                name="opencity3d-v1",
+                type=CaseType.single_prompt,
+                prompt_variants={"default": "Build the city."},
+                max_steps=5,
+            )
+        )
+        session.commit()
+        yield RunService(session)
+
+
+def _finished_parent(service: RunService) -> str:
+    run = service.create_run(
+        RunCreate(
+            run_id="opencity3d-v1-K-002",
+            config=RunConfigCreate(
+                case_id="opencity3d-v1",
+                prompt_variant="default",
+                harness="claude",
+                executor_model="claude-sonnet-5-5",
+                executor_effort="high",
+                dry_run=True,
+            ),
+        )
+    )
+    run.state = run_service_module.RunState.completed
+    service.session.add(run)
+    service.session.commit()
+    return run.run_id
+
+
+def test_a_continuation_keeps_the_parents_model_and_effort_by_default(service):
+    parent = _finished_parent(service)
+
+    child = service.continue_run(parent, "Add traffic lights.")
+
+    config = service.get_run_config(child.run_config_id)
+    assert (config.harness, config.executor_model, config.executor_effort) == (
+        "claude",
+        "claude-sonnet-5-5",
+        "high",
+    )
+
+
+def test_a_continuation_can_hand_the_workspace_to_another_model(service):
+    parent = _finished_parent(service)
+
+    child = service.continue_run(
+        parent, "Fix the street layout.", executor_model=" claude-opus-5-5 "
+    )
+
+    config = service.get_run_config(child.run_config_id)
+    assert config.harness == "claude"
+    assert config.executor_model == "claude-opus-5-5"
+    # Levels are per model: the new one runs at its CLI's default.
+    assert config.executor_effort == ""
+    assert config.continuation_prompt == "Fix the street layout."
+    assert config.resume is True
+    assert child.parent_run_id == parent
+    events = [event.message for event in service.session.query(RunEvent).all()]
+    assert f"Continues run {parent} with claude-opus-5-5" in events
+
+
+def test_naming_the_same_model_keeps_the_effort(service):
+    parent = _finished_parent(service)
+
+    child = service.continue_run(parent, "Go on.", executor_model="claude-sonnet-5-5")
+
+    assert service.get_run_config(child.run_config_id).executor_effort == "high"

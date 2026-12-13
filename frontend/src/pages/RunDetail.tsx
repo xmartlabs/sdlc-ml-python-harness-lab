@@ -41,7 +41,12 @@ type RunDetailProps = {
   onCancelRun: (runId: string) => Promise<RunRecord>;
   onRetryRun: (runId: string, mode?: RetryMode) => Promise<RunRecord>;
   onScoreRun: (runId: string, score: number, interventions: number, notes: string) => Promise<RunRecord>;
-  onContinueRun?: (runId: string, prompt: string, maxSteps?: number) => Promise<RunRecord>;
+  onContinueRun?: (
+    runId: string,
+    prompt: string,
+    maxSteps?: number,
+    executorModel?: string
+  ) => Promise<RunRecord>;
 };
 
 // Three.js loads only when a replay is opened, not with every run page.
@@ -166,6 +171,9 @@ const MESSAGES = defineMessages({
       followUpPrompt: "Follow-up prompt",
       placeholder: "What should the agent do next, starting from what is already there?",
       maxSteps: "Max steps",
+      model: "Model",
+      modelHint: (current: string) =>
+        `Empty keeps ${current}. Pick or type another model of the same harness to hand it the workspace.`,
       note:
         "A continuation counts as a human intervention: the child is hidden from the " +
         "dashboard by default so it is not compared against one-shot runs.",
@@ -469,6 +477,9 @@ const MESSAGES = defineMessages({
       followUpPrompt: "Prompt de seguimiento",
       placeholder: "¿Qué debería hacer el agente a continuación, partiendo de lo que ya existe?",
       maxSteps: "Pasos máximos",
+      model: "Modelo",
+      modelHint: (current: string) =>
+        `Vacío mantiene ${current}. Elegí o escribí otro modelo del mismo arnés para pasarle el workspace.`,
       note:
         "Una continuación cuenta como intervención humana: la corrida hija queda oculta " +
         "del dashboard por defecto para no compararla contra corridas de un solo intento.",
@@ -802,6 +813,21 @@ function harnessFromCommand(command: string[] | undefined): string {
   return i >= 0 && i + 1 < command.length ? command[i + 1] : "opencode";
 }
 
+function modelFromCommand(command: string[] | undefined): string {
+  const i = command?.indexOf("--executor-model") ?? -1;
+  return command && i >= 0 && i + 1 < command.length ? command[i + 1] : "";
+}
+
+/** The models a continuation can switch to: the same harness's own menu. */
+async function continuationModels(harness: string): Promise<string[]> {
+  if (harness === "opencode") {
+    const catalog = await api.listModels();
+    return catalog.models.filter((item) => item.routable !== false).map((item) => item.id);
+  }
+  const native = await api.listNativeModels();
+  return (native[harness] ?? []).map((item) => item.id);
+}
+
 export function RunDetail({
   run,
   runs = [],
@@ -819,6 +845,8 @@ export function RunDetail({
   const [retryOptions, setRetryOptions] = useState<RetryOptions | null>(null);
   const [continuePrompt, setContinuePrompt] = useState("");
   const [continueSteps, setContinueSteps] = useState(3);
+  const [continueModel, setContinueModel] = useState("");
+  const [modelChoices, setModelChoices] = useState<string[]>([]);
   const [scoreValue, setScoreValue] = useState(0);
   const [interventionsValue, setInterventionsValue] = useState(0);
   const [notesValue, setNotesValue] = useState("");
@@ -1075,6 +1103,24 @@ export function RunDetail({
     };
   }, [run?.run_id, run?.state]);
 
+  // The Continue panel's model suggestions, read only when it can show.
+  const continuable =
+    run !== null && onContinueRun !== undefined && CONTINUABLE_STATES.includes(run.state);
+  useEffect(() => {
+    if (!continuable) return;
+    let active = true;
+    continuationModels(harness)
+      .then((ids) => {
+        if (active) setModelChoices(ids);
+      })
+      .catch(() => {
+        // Suggestions only: the field still takes a typed model id.
+      });
+    return () => {
+      active = false;
+    };
+  }, [continuable, harness]);
+
   if (run === null) {
     return (
       <section className="run-detail-page">
@@ -1110,6 +1156,7 @@ export function RunDetail({
   const continueStep = retryOptions?.continue_from_step ?? null;
 
   const canContinue = onContinueRun !== undefined && CONTINUABLE_STATES.includes(run.state);
+  const currentModel = modelFromCommand(run.command);
   const children = runs.filter((item) => item.parent_run_id === run.run_id);
 
   const handleContinue = () => {
@@ -1119,9 +1166,10 @@ export function RunDetail({
     }
     setActionPending(true);
     setActionError(null);
-    onContinueRun(run.run_id, prompt, continueSteps)
+    onContinueRun(run.run_id, prompt, continueSteps, continueModel.trim())
       .then((created) => {
         setContinuePrompt("");
+        setContinueModel("");
         navigate(`/advanced/runs/${created.run_id}`);
       })
       .catch((error: Error) => setActionError(error.message))
@@ -1602,6 +1650,21 @@ export function RunDetail({
                 rows={4}
                 value={continuePrompt}
               />
+            </label>
+            <label>
+              <span>{m.continue.model}</span>
+              <input
+                list="continue-model-choices"
+                onChange={(event) => setContinueModel(event.target.value)}
+                placeholder={currentModel}
+                title={m.continue.modelHint(currentModel || "—")}
+                value={continueModel}
+              />
+              <datalist id="continue-model-choices">
+                {modelChoices.map((id) => (
+                  <option key={id} value={id} />
+                ))}
+              </datalist>
             </label>
             <label>
               <span>{m.continue.maxSteps}</span>

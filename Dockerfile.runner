@@ -115,7 +115,7 @@ LABEL claude-code.version="${CLAUDE_CODE_VERSION}"
 # in: each run mounts only its own provider's session directory
 # (HARNESS_LAB_AUTH_DIR, `make auth-codex` / `make auth-gemini`) at
 # /run/harness-auth/<provider>. Bump an ARG and rebuild to move a CLI.
-ARG CODEX_VERSION=0.171.0
+ARG CODEX_VERSION=0.177.3
 ARG GEMINI_CLI_VERSION=0.70.0
 RUN npm install -g "@openai/codex@${CODEX_VERSION}" "@google/gemini-cli@${GEMINI_CLI_VERSION}" \
     && codex --version && gemini --version

@@ -9,6 +9,12 @@ const MESSAGES = defineMessages<{ title: string; lede: string; items: Capability
     lede: "What you set up once.",
     items: [
       {
+        title: "Active now",
+        body: "Play games, terminals and runs the lab has running, with a stop button for each.",
+        status: ["ui"],
+        to: "/system/active"
+      },
+      {
         title: "Settings",
         body: "Gateway, keys, default models and local runtimes. Writes .env without a restart.",
         status: ["ui"],
@@ -44,6 +50,12 @@ const MESSAGES = defineMessages<{ title: string; lede: string; items: Capability
     title: "Sistema",
     lede: "Lo que se configura una vez.",
     items: [
+      {
+        title: "Activo ahora",
+        body: "Juegos de Play, terminales y corridas que el lab tiene prendidos, con un botón para parar cada uno.",
+        status: ["ui"],
+        to: "/system/active"
+      },
       {
         title: "Configuración",
         body: "Gateway, claves, modelos por defecto y runtimes locales. Escribe en .env sin reiniciar.",

@@ -920,7 +920,10 @@ share one definition.
   creation timestamp plus the last execution window — start → end and how long
   it took. Timestamps come from the API as naive UTC and are rendered in your
   local timezone (`frontend/src/dates.ts`).
-- **Search / Harness / State** filter the list; **per page** (10/25/50/100) plus
+- **Search / Type / Harness / State** filter the list. **Type** uses the same groups
+  as the *Which case?* step (Code, Review & audit, 3D games, Gameplay,
+  Healthtech, from `frontend/src/caseGroups.mjs`) and lists only the groups that
+  have runs. **Per page** (10/25/50/100) plus
   the pager at the bottom keep long histories navigable. Every column header
   except *Actions* is a **sort** toggle (click again to flip direction); the
   default is newest-created first.
@@ -1029,6 +1032,8 @@ Once a run has stopped, its detail page offers **Continue**: write a
 follow-up prompt and the lab queues a *child* run whose workspace is seeded
 from this one's final state (`<parent>-C-001`). The parent is not modified,
 so its score and provenance keep describing what actually produced them.
+The *Model* field hands the workspace to another model of the same harness;
+left empty, the child keeps the parent's model.
 
 A continuation is a human intervention, so continued runs are hidden from
 the **Benchmarks** page by default — tick *include continuations* to see them. Full
@@ -1575,6 +1580,23 @@ Line up runs of the same case across models or harness conditions:
 
 Typical use: run the same case with a new model and a previous one, then open
 Compare to see the objective and cost deltas.
+
+### Active now
+**System → Active now** (`/system/active`) lists what the lab has running, with a
+button to stop each one. It refreshes every 5 seconds.
+
+- **Sandboxes**: Play games, terminals and desktops opened from a run. They stay
+  up until someone stops them, so this is where a forgotten *Play* shows. *Open*
+  goes to the running one; *Stop all* closes every one.
+- **Runs**: queued (`pending`) or executing. *Cancel* is the run page's cancel:
+  the run is graded on the work it left (ADR-0080).
+
+The list comes from the lab's database (`GET /api/activity`). The API has no
+docker socket, so on open, and on **Check containers**, the page asks the
+worker to compare the sandbox rows with the containers docker really has
+(`POST /api/activity/reconcile`). A row whose container is gone is marked stopped,
+and a `harness-sandbox-` container that no row expects is removed. A sandbox
+still starting within 3 minutes is left alone.
 
 ### Health
 What the lab can reach, and where its generated state has drifted

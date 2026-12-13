@@ -1477,7 +1477,11 @@ class RunService:
         return list(self.session.exec(statement))
 
     def continue_run(
-        self, parent_run_id: str, prompt: str, max_steps: int | None = None
+        self,
+        parent_run_id: str,
+        prompt: str,
+        max_steps: int | None = None,
+        executor_model: str | None = None,
     ) -> Run:
         """Queue a child run seeded from a terminal run's workspace (ADR-0026).
 
@@ -1490,6 +1494,12 @@ class RunService:
         the only deliberate difference is the prompt, and runs with
         ``resume=True`` so the runner keeps the seeded workspace instead of
         resetting it.
+
+        ``executor_model`` hands the workspace to another model in the same
+        harness: what one model built, another picks up. The effort is kept
+        only with the same model, since each model accepts its own levels; a new
+        model runs at its CLI's default. Preflight checks the new model as it
+        would for any run.
 
         Unlike ``clone_run`` it does *not* join the parent's experiment. A
         continuation is a human intervention: counting it as another repetition
@@ -1515,13 +1525,15 @@ class RunService:
             raise RunContinueError("A continuation needs a follow-up prompt.")
 
         config = self.get_run_config(parent.run_config_id)
+        model = (executor_model or "").strip() or config.executor_model
+        same_model = model == config.executor_model
         new_config = RunConfigCreate(
             case_id=config.case_id,
             prompt_variant=config.prompt_variant,
             harness=config.harness,
             planner_model=config.planner_model,
-            executor_model=config.executor_model,
-            executor_effort=config.executor_effort,
+            executor_model=model,
+            executor_effort=config.executor_effort if same_model else "",
             # The language is part of the arm (ADR-0105): a clone or a
             # continuation interviews in the language its source did.
             case_language=config.case_language,
@@ -1548,8 +1560,9 @@ class RunService:
             parent_run_id=parent_run_id,
             target_commit=config.target_commit,
         )
+        handoff = "" if same_model else f" with {model}"
         self.session.add(
-            RunEvent(run_id=run_id, message=f"Continues run {parent_run_id}")
+            RunEvent(run_id=run_id, message=f"Continues run {parent_run_id}{handoff}")
         )
         self.session.add(
             RunEvent(run_id=parent_run_id, message=f"Continued by run {run_id}")

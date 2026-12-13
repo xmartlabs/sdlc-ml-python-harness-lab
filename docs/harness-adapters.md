@@ -190,10 +190,14 @@ with an actionable message if it's missing.
 ## codex and gemini: subscription CLIs (ADR-0094)
 
 Both run the official CLI with the provider's own login and are pinned in the
-runner image (`ARG CODEX_VERSION=0.171.0`, `ARG GEMINI_CLI_VERSION=0.70.0`,
+runner image (`ARG CODEX_VERSION=0.177.3`, `ARG GEMINI_CLI_VERSION=0.70.0`,
 labels `codex.version` / `gemini-cli.version`). Every flag, event field and
-skill directory below was verified against those versions; preflight refuses an
-older CLI (`native_models.MIN_NATIVE_CLI_VERSION`).
+skill directory below was verified against codex 0.171.0 and gemini 0.70.0;
+preflight refuses an older CLI (`native_models.MIN_NATIVE_CLI_VERSION`). Codex
+moved to 0.177.3 on 2026-12-12 for `gpt-6.3-astra`: `codex exec --help` still
+lists the same flags. It also warns that project-local configuration is off
+unless trusted, which the lab does not use: its codex config lives in
+`CODEX_HOME`.
 
 **Commands.**
 

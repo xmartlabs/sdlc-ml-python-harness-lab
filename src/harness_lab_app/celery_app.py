@@ -185,6 +185,16 @@ def enqueue_sandbox_stop(run_id: str, kind: str) -> None:
     )
 
 
+def enqueue_sandbox_reconcile() -> None:
+    """Publish the check of sandbox rows against real containers (worker-side:
+    it needs the docker socket); raises if the broker is unreachable."""
+    celery_app.send_task(
+        "harness_lab_app.tasks.reconcile_sandboxes",
+        queue=INTERACTIVE_QUEUE,
+        retry=False,
+    )
+
+
 def enqueue_reconcile_runs() -> None:
     """Publish the stuck-run reconciliation the health panel's heal button asks
     for; raises if the broker is unreachable."""

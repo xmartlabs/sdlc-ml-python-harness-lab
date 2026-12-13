@@ -4,6 +4,7 @@ import { api, SESSION_EXPIRED_EVENT } from "./api";
 import { AdhocTasks } from "./pages/AdhocTasks";
 import { AdhocTaskDetailPage } from "./pages/AdhocTaskDetail";
 import { Storage } from "./pages/Storage";
+import { ActiveNow } from "./pages/ActiveNow";
 import { CaseEditor } from "./components/CaseEditor";
 import { CaseSkillTrial } from "./components/CaseSkillTrial";
 import { Layout } from "./components/Layout";
@@ -317,8 +318,13 @@ export default function App() {
     return created;
   };
 
-  const continueRun = async (runId: string, prompt: string, maxSteps?: number) => {
-    const created = await api.continueRun(runId, prompt, maxSteps);
+  const continueRun = async (
+    runId: string,
+    prompt: string,
+    maxSteps?: number,
+    executorModel?: string
+  ) => {
+    const created = await api.continueRun(runId, prompt, maxSteps, executorModel);
     setRuns((current) => [created, ...current.filter((run) => run.run_id !== created.run_id)]);
     return created;
   };
@@ -368,6 +374,7 @@ export default function App() {
         <Route element={<AdhocTasks />} path="/adhoc" />
         <Route element={<AdhocTaskDetailPage />} path="/adhoc/:taskId" />
         <Route element={<Storage />} path="/system/storage" />
+        <Route element={<ActiveNow />} path="/system/active" />
         {/* Guided flows (ADR-0093): one question per step, a live diagram beside it. */}
         <Route element={<FlowPage />} path="/flows/:flow" />
         <Route element={<NewEvaluation />} path="/evaluate/new" />
