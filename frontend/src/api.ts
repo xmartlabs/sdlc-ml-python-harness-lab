@@ -1,5 +1,7 @@
 import type {
   ActivityReport,
+  LibraryExport,
+  LibraryItem,
   AdhocApplyCheck,
   AdhocPatch,
   AdhocRunRecord,
@@ -927,6 +929,19 @@ export const api = {
       method: "DELETE"
     }),
   getActivity: () => request<ActivityReport>("/api/activity"),
+  // The library (ADR-0112): runs kept out of the purges, and their export.
+  listLibrary: () => request<LibraryItem[]>("/api/library"),
+  getLibraryItem: (runId: string) => request<LibraryItem>(`/api/library/${runId}`),
+  keepRun: (runId: string, title?: string, note?: string) =>
+    request<LibraryItem>(`/api/library/${runId}`, {
+      method: "PUT",
+      body: JSON.stringify({ title: title ?? null, note: note ?? null })
+    }),
+  removeFromLibrary: (runId: string) =>
+    request<void>(`/api/library/${runId}`, { method: "DELETE" }),
+  exportRun: (runId: string) =>
+    request<LibraryExport>(`/api/library/${runId}/export`, { method: "POST" }),
+  libraryCoverUrl: (runId: string) => `/api/library/${runId}/cover`,
   reconcileActivity: () =>
     request<{ status: string }>("/api/activity/reconcile", { method: "POST" }),
   readHealth: () => request<HealthReport>("/api/health/detail"),

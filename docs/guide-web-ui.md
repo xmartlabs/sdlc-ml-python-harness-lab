@@ -302,6 +302,7 @@ it owns.
 | **Local model** | `/local/tune` | Tune your local model (server setup, tests, then OpenCode on a real case or on your code), Local results ([guide](guide-local-models.md)) |
 | **Ad hoc tasks** | `/adhoc` | your folder + a prompt → run, review, apply or undo, compare runs by model ([guide](guide-adhoc-tasks.md)) |
 | **Results** | `/results` | Experiments, Runs, Ranking, Findings, Compare, Improvements |
+| **Library** | `/library` | runs you keep: never purged, ready to play, continue or export ([ADR-0112](adr/0112-runs-worth-keeping-live-in-a-library.md)) |
 | **System** | `/system` | Settings, Health, Storage, Guide |
 
 ### Guided flows
@@ -1580,6 +1581,23 @@ Line up runs of the same case across models or harness conditions:
 
 Typical use: run the same case with a new model and a previous one, then open
 Compare to see the objective and cost deltas.
+
+### Library
+**Lab → Library** (`/library`) holds the runs you keep
+([ADR-0112](adr/0112-runs-worth-keeping-live-in-a-library.md)). The **☆ Keep in
+library** button on a finished run's page adds it, and clicking it again removes
+it.
+
+- **Never purged.** System → Storage's workspace purge skips a kept run, so it
+  can still be played, continued with another model, or exported. Everything
+  not kept can be purged to free space.
+- **A card per run.** Each card shows the run's own first shot (or the grader's
+  opening frame), an editable title and note, the models that built it, the
+  grader's result, the size on disk, and Play, Open, Export and Remove.
+- **Export to folder.** This copies the game, without caches or `.git`, to
+  `data/exports/<run_id>/`. It adds a README (how to run it, the models and the
+  prompt of every continuation) and `lab-run.json`. From there it is yours: `cd`
+  into it, `git init`, and push it wherever you like.
 
 ### Active now
 **System → Active now** (`/system/active`) lists what the lab has running, with a

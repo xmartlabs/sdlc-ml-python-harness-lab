@@ -13,6 +13,9 @@ Two kinds of run, two retention rules:
   workspace copy; their diff, logs, steps and usage stay. A purged benchmark
   run can no longer open a sandbox, be re-validated or be continued, which is
   why it is marked ``purged_at`` and the purge is a button, not a schedule.
+
+A run kept in the library (ADR-0112) is never a purge candidate: keeping it is
+the operator saying they will play, continue or export it again.
 """
 
 from __future__ import annotations
@@ -26,7 +29,14 @@ from typing import Any
 from sqlmodel import Session, select
 
 from harness_lab_app.config import get_settings
-from harness_lab_app.models import AdhocRun, Run, RunState, Sandbox, utc_now
+from harness_lab_app.models import (
+    AdhocRun,
+    LibraryEntry,
+    Run,
+    RunState,
+    Sandbox,
+    utc_now,
+)
 
 PURGE_SCOPES = (
     "adhoc_expired",
@@ -117,6 +127,12 @@ class StorageService:
                     bench_copies += size
                     bench_copy_items += 1
         mirrors = tree_bytes(self.settings.target_mirrors_dir)
+        exports = self.settings.exports_dir
+        export_items = (
+            sum(1 for child in exports.iterdir() if child.is_dir())
+            if exports.is_dir()
+            else 0
+        )
         categories = [
             {
                 "key": "benchmark_workspaces",
@@ -165,6 +181,12 @@ class StorageService:
                 "label": "Repository mirrors (rebuilt on demand)",
                 "bytes": mirrors,
                 "items": 0,
+            },
+            {
+                "key": "library_exports",
+                "label": "Library exports (data/exports)",
+                "bytes": tree_bytes(exports),
+                "items": export_items,
             },
         ]
         light = self._benchmark_light_candidates(older_than_days=0)
@@ -244,9 +266,12 @@ class StorageService:
             if row.status in _ACTIVE_SANDBOX
         }
         runs_dir = self.settings.data_runs_dir
+        kept = {entry.run_id for entry in self.session.exec(select(LibraryEntry))}
         candidates = []
         for run in self.session.exec(select(Run)).all():
             if is_adhoc_id(run.run_id) or run.state not in _PURGEABLE_STATES:
+                continue
+            if run.run_id in kept:
                 continue
             if run.run_id in live_sandboxes:
                 continue

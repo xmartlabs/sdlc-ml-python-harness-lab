@@ -6,6 +6,7 @@ import { languageLabel } from "../caseLanguages.mjs";
 import { ArtifactsPanel } from "../components/ArtifactsPanel";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HarnessCatalog } from "../components/HarnessCatalog";
+import { KeepInLibrary } from "../components/KeepInLibrary";
 import { ScoresPanel } from "../components/ScoresPanel";
 import { StepRewardPanel } from "../components/StepRewardPanel";
 import { LogViewer } from "../components/LogViewer";
@@ -1473,6 +1474,7 @@ export function RunDetail({
           >
             {m.header.retryScratch}
           </button>
+          <KeepInLibrary onError={setActionError} runId={run.run_id} />
           {/* Only shown when tracing is on: a lab without Langfuse gets no dead buttons. */}
           {langfuse?.enabled ? (
             <>

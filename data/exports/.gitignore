@@ -1,0 +1,4 @@
+# Library exports (ADR-0112): copies of kept runs for the operator to take
+# away. Operational state, never committed to the lab.
+*
+!.gitignore

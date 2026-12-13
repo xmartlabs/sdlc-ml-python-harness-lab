@@ -835,6 +835,32 @@ export type ActivityReport = {
   sandboxes: ActiveSandbox[];
 };
 
+// A run kept in the library (GET /api/library, ADR-0112).
+export type LibraryItem = {
+  run_id: string;
+  title: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+  case_id: string;
+  harness: string;
+  model: string;
+  state: string;
+  chain: { run_id: string; model: string; harness: string; prompt: string }[];
+  grader: string;
+  has_workspace: boolean;
+  bytes: number;
+  has_cover: boolean;
+  playable: boolean;
+};
+
+export type LibraryExport = {
+  run_id: string;
+  path: string;
+  files: number;
+  bytes: number;
+};
+
 export type HarnessSkill = {
   name: string;
   kind: string;

@@ -477,6 +477,21 @@ class Score(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("run_id", "name", "version"),)
 
 
+class LibraryEntry(SQLModel, table=True):
+    """A run the operator keeps, in the library (ADR-0112).
+
+    A kept run's workspace is never purged, so it can still be played,
+    continued or exported. Every other run follows the storage purges.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    run_id: str = Field(index=True, unique=True)
+    title: str = ""
+    note: str = ""
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
 class Sandbox(SQLModel, table=True):
     """An in-platform validation sandbox container for a run.
 

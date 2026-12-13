@@ -128,6 +128,13 @@ class Settings(BaseSettings):
         return self.repo_root / "data" / "runs"
 
     @property
+    def exports_dir(self) -> Path:
+        # Where the library copies a kept run for the operator to take away
+        # (ADR-0112). Under the lab root so the API container can write it and
+        # the operator finds it at the same relative path on the host.
+        return self.repo_root / "data" / "exports"
+
+    @property
     def target_mirrors_dir(self) -> Path:
         # Blobless bare mirrors of registered target repositories, kept so case
         # derivation can read history without re-cloning per request. Disposable
