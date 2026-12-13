@@ -36,7 +36,11 @@ export function KeepInLibrary({ runId, onError }: Props) {
   const [kept, setKept] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Ad hoc runs follow their own retention, which the library cannot hold back.
+  const adhoc = runId.startsWith("adhoc-");
+
   useEffect(() => {
+    if (adhoc) return;
     let active = true;
     setKept(null);
     api
@@ -46,7 +50,7 @@ export function KeepInLibrary({ runId, onError }: Props) {
     return () => {
       active = false;
     };
-  }, [runId]);
+  }, [adhoc, runId]);
 
   const toggle = () => {
     setBusy(true);
@@ -57,7 +61,7 @@ export function KeepInLibrary({ runId, onError }: Props) {
       .finally(() => setBusy(false));
   };
 
-  if (kept === null) {
+  if (adhoc || kept === null) {
     return null;
   }
   return (

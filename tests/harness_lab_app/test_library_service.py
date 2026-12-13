@@ -217,3 +217,41 @@ def test_the_router_serves_the_library():
         "/api/library/{run_id}/cover",
         "/api/library/{run_id}/export",
     } <= paths
+
+
+def test_an_ad_hoc_run_cannot_be_kept(lab):
+    # Its files follow the ad hoc retention, which never asks the library.
+    _run(lab, "adhoc-shop-K-001", "gpt-6.2-sol")
+
+    with pytest.raises(LibraryError, match="ad hoc"):
+        LibraryService(lab["session"]).keep("adhoc-shop-K-001")
+
+
+def test_a_second_export_never_replaces_the_first(lab):
+    _run(lab, "city-K-002", "gpt-6.2-sol")
+    service = LibraryService(lab["session"])
+    service.keep("city-K-002")
+    first = service.export("city-K-002")
+    exports = lab["root"] / "data" / "exports"
+    (exports / "city-K-002" / "my-commit.txt").write_text("work in progress\n")
+
+    second = service.export("city-K-002")
+
+    assert first["path"].endswith("/data/exports/city-K-002")
+    assert second["path"] != first["path"]
+    assert second["path"].startswith(first["path"] + "-")
+    assert (exports / "city-K-002" / "my-commit.txt").is_file()
+    assert (
+        exports / second["path"].rsplit("/", 1)[1] / "scripts" / "city.gd"
+    ).is_file()
+
+
+@pytest.mark.parametrize("mode", ["resume", "scratch", "continue"])
+def test_a_kept_run_is_not_retried_under_its_own_id(lab, mode):
+    from harness_lab_app.run_service import RunRetryError, RunService
+
+    _run(lab, "city-K-006", "gpt-6.2-sol", state=RunState.failed)
+    LibraryService(lab["session"]).keep("city-K-006")
+
+    with pytest.raises(RunRetryError, match="kept in the library"):
+        RunService(lab["session"]).retry_run("city-K-006", mode)

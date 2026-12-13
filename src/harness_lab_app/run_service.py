@@ -23,6 +23,7 @@ from harness_lab_app.models import (
     Audit,
     Case,
     HarnessSource,
+    LibraryEntry,
     Run,
     RunConfig,
     RunEvent,
@@ -1762,6 +1763,17 @@ class RunService:
                 f"Unknown retry mode '{mode}': {', '.join(RETRY_MODES)}"
             )
         run = self.get_run(run_id)
+        kept = self.session.exec(
+            select(LibraryEntry).where(LibraryEntry.run_id == run_id)
+        ).first()
+        if kept is not None:
+            # Every mode rewrites the workspace the library keeps (ADR-0112):
+            # scratch wipes it, continue restores a step, resume reruns over it.
+            raise RunRetryError(
+                f"Run '{run_id}' is kept in the library, and a retry would replace "
+                "the workspace it keeps. Continue it as a child run instead, or "
+                "remove it from the library first."
+            )
         if mode != "resume" and run.state not in RETRYABLE_STATES:
             raise RunRetryError(
                 f"Run '{run_id}' is {run.state.value}; only a failed or cancelled "

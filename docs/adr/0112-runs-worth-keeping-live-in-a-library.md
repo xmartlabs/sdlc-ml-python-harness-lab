@@ -19,6 +19,13 @@ workspace.
 - **Keeping a run.** A `LibraryEntry` (run id, title, note) marks a run as kept.
   - Only a finished run with its workspace can be kept, since there is nothing
     else to keep.
+  - An ad hoc run cannot be kept. Its files follow the ad hoc retention
+    (ADR-0095), which purges them once decided or after
+    `adhoc_retention_days`. The way to keep its change is to apply it.
+  - A kept run is not retried under its own id. Scratch wipes its workspace,
+    continue restores an earlier step and resume reruns over it, so `retry_run`
+    refuses all three. Continuing it as a child run (ADR-0110) leaves it
+    untouched.
   - The ★ on the run page adds it to the library or removes it.
 - **The purge skips kept runs.** The workspace purge never touches a kept run.
   Removing a run from the library makes it purgeable again.
@@ -37,6 +44,9 @@ workspace.
   - It adds a README: title, note, grader result, how to run it, the models and
     the prompts of every continuation.
   - It adds `lab-run.json` with the same facts.
+  - An export never replaces an earlier one, where the operator may have
+    committed or edited. A later export of the same run goes to
+    `data/exports/<run_id>-<UTC timestamp>/`.
   - The lab does no git there. The operator takes the folder and versions or
     publishes it with their own tools.
   - `data/exports/` is ignored by the lab's own git.

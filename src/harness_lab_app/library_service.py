@@ -80,9 +80,20 @@ class LibraryService:
         self, run_id: str, title: str | None = None, note: str | None = None
     ) -> LibraryEntry:
         """Add a run to the library, or update its title and note."""
+        from harness_lab_app.adhoc_service import is_adhoc_id
+
         run = self._run(run_id)
         entry = self.get(run_id)
         if entry is None:
+            if is_adhoc_id(run_id):
+                # Ad hoc runs follow their own retention (ADR-0095): their
+                # files are purged once decided or past adhoc_retention_days,
+                # whatever the library says. Keep the change by applying it.
+                raise LibraryError(
+                    f"Run '{run_id}' is an ad hoc run: its files follow the ad hoc "
+                    "retention, not the library. Apply the change to your folder "
+                    "to keep it."
+                )
             if run.state not in KEEPABLE_STATES:
                 raise LibraryError(
                     f"Run '{run_id}' is {run.state.value}; keep it once it finishes."
@@ -180,7 +191,11 @@ class LibraryService:
     # ---- exporting -------------------------------------------------------
 
     def export(self, run_id: str) -> dict[str, Any]:
-        """Copy a kept run, without caches, into ``data/exports/<run_id>/``."""
+        """Copy a kept run, without caches, into ``data/exports/<run_id>/``.
+
+        An existing export is never replaced: the operator may have committed
+        or edited there. A later export goes to ``<run_id>-<UTC timestamp>/``.
+        """
         entry = self.get(run_id)
         if entry is None:
             raise LibraryError(f"Run '{run_id}' is not in the library; keep it first.")
@@ -188,11 +203,14 @@ class LibraryService:
         if not workspace.is_dir():
             raise LibraryError(f"Run '{run_id}' has no workspace left to export.")
         exports = self.settings.exports_dir
-        target = exports / run_id
-        if target.resolve().parent != exports.resolve():
-            raise LibraryError(f"Refusing to export outside {exports}.")
+        folder = run_id
+        target = exports / folder
         if target.exists():
-            shutil.rmtree(target)
+            stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+            folder = f"{run_id}-{stamp}"
+            target = exports / folder
+        if target.resolve().parent != exports.resolve() or target.exists():
+            raise LibraryError(f"Refusing to export to {target}.")
         exports.mkdir(parents=True, exist_ok=True)
         shutil.copytree(
             workspace,
@@ -222,7 +240,7 @@ class LibraryService:
         )
         files = sum(1 for path in target.rglob("*") if path.is_file())
         host_root = self.settings.host_repo_root
-        shown = Path(host_root) / "data" / "exports" / run_id if host_root else target
+        shown = Path(host_root) / "data" / "exports" / folder if host_root else target
         return {
             "run_id": run_id,
             "path": str(shown),

@@ -1597,7 +1597,11 @@ it.
 - **Export to folder.** This copies the game, without caches or `.git`, to
   `data/exports/<run_id>/`. It adds a README (how to run it, the models and the
   prompt of every continuation) and `lab-run.json`. From there it is yours: `cd`
-  into it, `git init`, and push it wherever you like.
+  into it, `git init`, and push it wherever you like. Exporting again never
+  touches that folder: it writes a new one, `<run_id>-<timestamp>`.
+- **Limits.** Ad hoc runs cannot be kept, because their files follow their own
+  retention. A kept run cannot be retried under its own id, since that would
+  replace the workspace it keeps. Continue it as a child run instead.
 
 ### Active now
 **System → Active now** (`/system/active`) lists what the lab has running, with a

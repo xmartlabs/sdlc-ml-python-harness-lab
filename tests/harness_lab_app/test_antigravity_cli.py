@@ -812,7 +812,8 @@ class _Exec:
 
 
 class _Session:
-    """Answers a Case lookup with ``case`` and an AdhocTask lookup with ``adhoc``."""
+    """Answers a Case lookup with ``case``, an AdhocTask lookup with ``adhoc``,
+    and a library lookup with nothing kept."""
 
     def __init__(self, case: Any = None, adhoc: Any = None):
         self._case = case
@@ -820,6 +821,8 @@ class _Session:
 
     def exec(self, statement: Any) -> _Exec:
         table = str(statement).split("FROM", 1)[-1].strip().split()[0].lower()
+        if "libraryentry" in table:
+            return _Exec(None)
         return _Exec(self._adhoc if "adhoc" in table else self._case)
 
 
