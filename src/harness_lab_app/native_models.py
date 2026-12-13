@@ -91,8 +91,10 @@ NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
     ],
     # Codex CLI (ChatGPT sign-in). The ids are the `visibility: list` entries of
     # the catalog the pinned binary ships, read with `codex debug models
-    # --bundled` on codex-cli 0.171.0 (2026-11-20). That proves the CLI knows
-    # the slug, not that a given ChatGPT plan grants it: the run form defaults
+    # --bundled` on codex-cli 0.171.0 (2026-11-20); gpt-6.3-astra from 0.177.3
+    # (2026-12-12), whose `codex exec --help` lists the lab's flags unchanged.
+    # That proves the CLI knows the slug, not that a given ChatGPT plan grants
+    # it: the run form defaults
     # to the CLI's own choice, and an id the plan refuses fails with the CLI's
     # message. `codex-mini-latest`, the old placeholder, is not in that catalog.
     # Effort is not offered (ADR-0081 scopes it to claude).
@@ -106,9 +108,17 @@ NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
             "source": "codex-cli 0.171.0 bundled catalog",
         },
         {
+            "id": "gpt-6.3-astra",
+            "label": "GPT-6.3-Astra",
+            "generation": "current",
+            "size_rank": 2,
+            "effort_levels": [],
+            "source": "codex-cli 0.177.3 bundled catalog",
+        },
+        {
             "id": "gpt-6.2-astra",
             "label": "GPT-6.2-Astra",
-            "generation": "current",
+            "generation": "previous",
             "size_rank": 2,
             "effort_levels": [],
             "source": "codex-cli 0.171.0 bundled catalog",
@@ -340,7 +350,7 @@ def parse_agy_models(text: str) -> list[dict[str, Any]]:
 # (flags, event schema, skill discovery, auth storage). An older CLI is refused
 # at preflight: `codex --full-auto` is how a schema change looks when it is not.
 MIN_NATIVE_CLI_VERSION: dict[str, str] = {
-    "codex": "0.171.0",
+    "codex": "0.177.3",
     "gemini": "0.70.0",
     "antigravity_cli": "1.5.14",
 }

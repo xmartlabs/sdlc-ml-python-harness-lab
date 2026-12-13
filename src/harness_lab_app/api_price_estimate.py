@@ -31,6 +31,8 @@ LONG_CONTEXT_TOKENS = 272_000
 #: ``output_tokens`` already, so they are priced as output once.
 OPENAI_PRICES: dict[str, tuple[float, float, float]] = {
     "gpt-6.2-sol": (2.00, 0.10, 10.00),
+    # Same as GPT-6.2 Astra per "Introducing GPT-6.3 Astra" (2026-12-11).
+    "gpt-6.3-astra": (8.00, 0.40, 40.00),
     "gpt-6.2-astra": (8.00, 0.40, 40.00),
     "gpt-6.1-sol": (2.00, 0.10, 10.00),
     "gpt-6.1-terra": (1.00, 0.05, 5.00),

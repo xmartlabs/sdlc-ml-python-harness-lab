@@ -80,12 +80,14 @@ export const HARNESS_NATIVE_MODELS: Record<string, ModelOption[]> = {
     { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5 (previous)" }
   ],
   // Offline fallback of native_models.NATIVE_MODELS (the API serves the live
-  // list). codex ids: `codex debug models --bundled` on codex-cli 0.171.0;
+  // list). codex ids: `codex debug models --bundled` on codex-cli 0.171.0
+  // (gpt-6.3-astra on 0.177.3);
   // gemini ids: `gemini --list-models` on gemini-cli 0.70.0. Leaving the model
   // empty keeps the CLI's own default.
   codex: [
     { id: "gpt-6.2-sol", label: "GPT-6.2-Sol" },
-    { id: "gpt-6.2-astra", label: "GPT-6.2-Astra" },
+    { id: "gpt-6.3-astra", label: "GPT-6.3-Astra" },
+    { id: "gpt-6.2-astra", label: "GPT-6.2-Astra (previous)" },
     { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
     { id: "gpt-6.1-sol", label: "GPT-6.1-Sol (previous)" },
     { id: "gpt-6-sol", label: "GPT-6-Sol (previous)" },
