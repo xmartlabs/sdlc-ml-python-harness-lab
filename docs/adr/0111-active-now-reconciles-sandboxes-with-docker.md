@@ -24,7 +24,12 @@ listed nine sandboxes as up, some from November, and docker had none.
   compares the rows with docker's `harness-sandbox-*` containers:
   - an active row with no running container is marked stopped, and its
     ephemeral workspace copy is deleted;
-  - a `harness-sandbox-` container that no active row expects is removed;
+  - a `harness-sandbox-` container that no active row expects is removed, but
+    only if this lab copy launched it. Each sandbox carries a
+    `harness-lab.instance` label with its lab's host repo path, because two
+    copies can share one docker host. Another copy's sandboxes, and unlabelled
+    ones from before the label, are never removed, though they still keep a
+    same-named row alive;
   - a row still starting within 3 minutes is left alone, since its container
     may not exist yet.
 - The page asks for that check when it opens, and on **Check containers**.

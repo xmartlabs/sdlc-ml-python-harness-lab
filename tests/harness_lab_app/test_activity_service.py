@@ -77,10 +77,14 @@ def test_the_router_serves_it_at_api_activity():
     assert "/api/activity" in paths
 
 
+LAB = "/Users/dev/lab"
+
+
 class _Container:
-    def __init__(self, name: str, status: str = "running"):
+    def __init__(self, name: str, status: str = "running", instance: str | None = LAB):
         self.name = name
         self.status = status
+        self.labels = {} if instance is None else {"harness-lab.instance": instance}
         self.removed = False
 
     def remove(self, force: bool = False) -> None:
@@ -106,7 +110,11 @@ def test_reconcile_stops_rows_whose_container_is_gone_and_keeps_live_ones(
     monkeypatch.setattr(
         tasks,
         "get_settings",
-        lambda: SimpleNamespace(sandbox_dir=lambda run_id, _kind: tmp_path / run_id),
+        lambda: SimpleNamespace(
+            sandbox_dir=lambda run_id, _kind: tmp_path / run_id,
+            host_repo_root=LAB,
+            repo_root=tmp_path,
+        ),
     )
     live = _Container("harness-sandbox-play-chess3d-v1-K-017")
     leaked = _Container("harness-sandbox-desktop-tetris-v2-K-001")
@@ -135,3 +143,33 @@ def test_reconcile_stops_rows_whose_container_is_gone_and_keeps_live_ones(
     }
     assert result == {"cleared": 3, "removed": 2}
     assert leaked.removed and exited.removed and not live.removed
+
+
+def test_reconcile_never_removes_another_lab_copys_sandboxes(tmp_path, monkeypatch):
+    from harness_lab_app import tasks
+
+    monkeypatch.setattr(
+        tasks,
+        "get_settings",
+        lambda: SimpleNamespace(
+            sandbox_dir=lambda run_id, _kind: tmp_path / run_id,
+            host_repo_root=LAB,
+            repo_root=tmp_path,
+        ),
+    )
+    other = _Container(
+        "harness-sandbox-play-chess3d-v1-K-020", instance="/Users/dev/lab-b"
+    )
+    legacy = _Container("harness-sandbox-play-chess3d-v1-K-021", instance=None)
+    mine = _Container("harness-sandbox-play-chess3d-v1-K-022")
+    with _session() as session:
+        sandboxes = SandboxService(session)
+        sandboxes.mark_running("chess3d-v1-K-021", "play", legacy.name, 1, "u")
+
+        result = tasks.reconcile_sandbox_rows(_Docker(other, legacy, mine), session)
+        still_up = [row["run_id"] for row in active_now(session)["sandboxes"]]
+
+    assert not other.removed and not legacy.removed and mine.removed
+    # An unlabelled container still keeps its row alive.
+    assert still_up == ["chess3d-v1-K-021"]
+    assert result == {"cleared": 0, "removed": 1}

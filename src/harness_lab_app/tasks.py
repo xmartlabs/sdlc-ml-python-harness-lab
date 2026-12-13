@@ -2784,6 +2784,18 @@ def improve_run(
         _event(f"Improvement synthesis failed: {tail}", level="error")
 
 
+# Which lab copy launched a sandbox. Two copies of the repo can share one docker
+# host (the compose file lets the API port move), and container names do not
+# say whose a sandbox is; reconcile only removes its own.
+SANDBOX_INSTANCE_LABEL = "harness-lab.instance"
+
+
+def _lab_instance() -> str:
+    """This lab copy's identity on the docker host: its host repo path."""
+    settings = get_settings()
+    return settings.host_repo_root or str(settings.repo_root)
+
+
 def _sandbox_container_name(run_id: str, kind: str) -> str:
     safe = "".join(c if (c.isalnum() or c in "-_.") else "-" for c in run_id)
     return f"harness-sandbox-{kind}-{safe}"
@@ -2858,7 +2870,11 @@ def _launch_sandbox(
         environment=environment,
         volumes={host_sandbox: {"bind": "/work", "mode": "rw"}},
         ports={port_key: None},
-        labels={"harness-lab.sandbox": run_id, "harness-lab.sandbox-kind": kind},
+        labels={
+            "harness-lab.sandbox": run_id,
+            "harness-lab.sandbox-kind": kind,
+            SANDBOX_INSTANCE_LABEL: _lab_instance(),
+        },
     )
     # The host port mapping may take a moment to appear; poll briefly.
     host_port = 0
@@ -2950,18 +2966,30 @@ def reconcile_sandbox_rows(
 
     A row the lab still counts as up, with no running container, is marked
     stopped: the container died or was removed outside the lab, and the row
-    would otherwise show as up forever. A ``harness-sandbox-`` container no
-    active row expects is removed, since nothing in the lab would ever stop it.
-    A row still starting within ``SANDBOX_START_GRACE`` is left alone.
+    would otherwise show as up forever. A ``harness-sandbox-`` container that
+    this lab copy launched (``SANDBOX_INSTANCE_LABEL``) and no active row
+    expects is removed, since nothing in the lab would ever stop it. Another
+    copy's sandboxes, and unlabelled ones from before the label, are never
+    removed: they still count as up for a row of the same name. A row still
+    starting within ``SANDBOX_START_GRACE`` is left alone.
     """
     now = now or datetime.now(UTC)
+    instance = _lab_instance()
     containers = {
         container.name: container
         for container in client.containers.list(
             all=True, filters={"name": "harness-sandbox-"}
         )
     }
-    up = {name for name, item in containers.items() if item.status == "running"}
+
+    def owner(container: Any) -> str | None:
+        return (getattr(container, "labels", None) or {}).get(SANDBOX_INSTANCE_LABEL)
+
+    up = {
+        name
+        for name, item in containers.items()
+        if item.status == "running" and owner(item) in (instance, None)
+    }
     service = SandboxService(session)
     expected: set[str] = set()
     cleared = 0
@@ -2981,7 +3009,7 @@ def reconcile_sandbox_rows(
         cleared += 1
     removed = 0
     for name, container in containers.items():
-        if name in expected:
+        if name in expected or owner(container) != instance:
             continue
         with contextlib.suppress(Exception):
             container.remove(force=True)
