@@ -5,6 +5,7 @@ import { AdhocTasks } from "./pages/AdhocTasks";
 import { AdhocTaskDetailPage } from "./pages/AdhocTaskDetail";
 import { Storage } from "./pages/Storage";
 import { ActiveNow } from "./pages/ActiveNow";
+import { Library } from "./pages/Library";
 import { CaseEditor } from "./components/CaseEditor";
 import { CaseSkillTrial } from "./components/CaseSkillTrial";
 import { Layout } from "./components/Layout";
@@ -375,6 +376,8 @@ export default function App() {
         <Route element={<AdhocTaskDetailPage />} path="/adhoc/:taskId" />
         <Route element={<Storage />} path="/system/storage" />
         <Route element={<ActiveNow />} path="/system/active" />
+        {/* The library (ADR-0112): runs kept out of the purges. */}
+        <Route element={<Library />} path="/library" />
         {/* Guided flows (ADR-0093): one question per step, a live diagram beside it. */}
         <Route element={<FlowPage />} path="/flows/:flow" />
         <Route element={<NewEvaluation />} path="/evaluate/new" />

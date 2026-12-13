@@ -19,6 +19,7 @@ import {
   IconList,
   IconPuzzle,
   IconSettings,
+  IconStar,
   IconTrendUp
 } from "./icons";
 
@@ -49,6 +50,7 @@ const MESSAGES = defineMessages({
       results: "Results",
       metrics: "Metrics",
       runs: "Runs",
+      library: "Library",
       system: "System"
     },
     runsActive: (n: number) => `Runs · ${n} active`,
@@ -74,6 +76,7 @@ const MESSAGES = defineMessages({
       results: "Resultados",
       metrics: "Métricas",
       runs: "Corridas",
+      library: "Librería",
       system: "Sistema"
     },
     runsActive: (n: number) => `Corridas · ${n} activas`,
@@ -171,6 +174,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/flows/metrics", label: "metrics", icon: IconTrendUp, owns: ["/advanced/compare", "/advanced/improvements", "/evidence/findings"] },
       { to: "/advanced/runs", label: "runs", icon: IconList, owns: ["/advanced/runs"] },
+      { to: "/library", label: "library", icon: IconStar, owns: ["/library"] },
       {
         to: "/results",
         label: "results",

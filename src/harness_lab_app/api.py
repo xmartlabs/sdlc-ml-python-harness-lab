@@ -102,6 +102,7 @@ from harness_lab_app.harness_lifecycle import drafting, sanitizer
 from harness_lab_app.improvement_service import ImprovementError, ImprovementService
 from harness_lab_app.intake_play import interview_view
 from harness_lab_app.leaderboard_service import LeaderboardService
+from harness_lab_app.library_api import library_router
 from harness_lab_app.local_api import local_router
 from harness_lab_app.observability_service import ObservabilityService
 from harness_lab_app.overview_service import OverviewService
@@ -505,6 +506,7 @@ def create_app() -> FastAPI:
     app.include_router(local_router)
     app.include_router(adhoc_router)
     app.include_router(activity_router)
+    app.include_router(library_router)
     app.include_router(racing_router)
     app.include_router(racing_evidence_router)
     app.include_router(comparison_router)

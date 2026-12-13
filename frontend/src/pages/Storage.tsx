@@ -44,7 +44,7 @@ const MESSAGES = defineMessages({
       adhoc_all_files:
         "Deletes every ad hoc run's files right now, regardless of retention. The metrics stay; a run you have not decided on loses its diff.",
       benchmark_workspaces:
-        "Deletes each scored benchmark run's workspace copy. Diff, logs, steps and metrics stay; sandbox, re-validation and continuation stop working for those runs.",
+        "Deletes each scored benchmark run's workspace copy. Diff, logs, steps and metrics stay; sandbox, re-validation and continuation stop working for those runs. Runs kept in the Library are never purged.",
       sandboxes: "Stops and removes every sandbox container the lab still has running."
     } as Record<StoragePurgeScope, string>,
     cancel: "Cancel",
@@ -77,7 +77,7 @@ const MESSAGES = defineMessages({
       adhoc_all_files:
         "Borra los archivos de todas las corridas ad hoc ahora mismo, sin importar la retención. Las métricas quedan; una corrida que no decidiste pierde su diff.",
       benchmark_workspaces:
-        "Borra la copia del workspace de cada corrida de benchmark puntuada. El diff, los logs, los pasos y las métricas quedan; el sandbox, la re-validación y la continuación dejan de funcionar para esas corridas.",
+        "Borra la copia del workspace de cada corrida de benchmark puntuada. El diff, los logs, los pasos y las métricas quedan; el sandbox, la re-validación y la continuación dejan de funcionar para esas corridas. Las corridas guardadas en la Librería nunca se purgan.",
       sandboxes: "Para y elimina todos los contenedores sandbox que el lab todavía tiene corriendo."
     } as Record<StoragePurgeScope, string>,
     cancel: "Cancelar",
