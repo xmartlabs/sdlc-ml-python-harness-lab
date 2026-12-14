@@ -1033,8 +1033,10 @@ Once a run has stopped, its detail page offers **Continue**: write a
 follow-up prompt and the lab queues a *child* run whose workspace is seeded
 from this one's final state (`<parent>-C-001`). The parent is not modified,
 so its score and provenance keep describing what actually produced them.
-The *Model* field hands the workspace to another model of the same harness;
-left empty, the child keeps the parent's model.
+The *Model* menu hands the workspace to another model, of this harness or of
+another one (claude, codex, gemini, Antigravity CLI, opencode); its first entry
+keeps the parent's harness and model
+([ADR-0113](adr/0113-a-continuation-may-hand-the-workspace-to-another-harness.md)).
 
 A continuation is a human intervention, so continued runs are hidden from
 the **Benchmarks** page by default — tick *include continuations* to see them. Full

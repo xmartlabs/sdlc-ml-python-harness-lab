@@ -3,6 +3,8 @@
 ## Status
 
 Accepted, 2026-12-12. Amends [ADR-0026](0026-run-continuation-as-child-runs.md).
+Amended by [ADR-0113](0113-a-continuation-may-hand-the-workspace-to-another-harness.md):
+the harness may change too.
 
 ## Context
 

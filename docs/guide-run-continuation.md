@@ -36,13 +36,18 @@ continuations.
 - **The arm.** Harness, planner and executor models, prompt variant, dry-run
   flag, and the skills ablation. The prompt is the only deliberate difference,
   unless you pick another **Model** in the panel.
-- **Another model, if you ask.** The panel's *Model* field suggests the same
-  harness's models and also takes a typed id. Left empty, the child keeps the
-  parent's model. A new model gets the workspace one model built: an
-  `opencity3d-v1` run by `gpt-6.2-sol` can be continued by `gpt-6.2-astra`.
+- **Another model or harness, if you ask.** The panel's *Model* menu groups the
+  models by harness: claude (Anthropic), codex (OpenAI), gemini (Google),
+  Antigravity CLI (Gemini API) and opencode (the gateway's models). Its first
+  entry keeps the parent's harness and model. A new model gets the workspace
+  one model built: an `opencity3d-v1` run by `gpt-6.2-sol` can be continued by
+  `gpt-6.2-astra`, and a claude run by codex or gemini
+  ([ADR-0113](adr/0113-a-continuation-may-hand-the-workspace-to-another-harness.md)).
   The reasoning effort is kept only with the same model, since each model takes
-  its own levels, and preflight checks the new model as for any run. The child's
-  log says `Continues run <parent> with <model>`.
+  its own levels. A new harness also drops the planner. Preflight checks the
+  child as for any run, so a codex or gemini continuation needs that CLI's
+  login. The child's log says `Continues run <parent> with <model>`, or
+  `with <harness> · <model>` on another harness.
 - **Nothing else.** The child owns its own `data/runs/<id>/` with its own step
   logs, `usage.json`, validation and score. Cost and steps are never merged
   across a chain.

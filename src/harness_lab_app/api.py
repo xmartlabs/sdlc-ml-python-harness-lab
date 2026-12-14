@@ -3698,7 +3698,11 @@ def create_app() -> FastAPI:
         """Queue a child run seeded from this run's workspace (ADR-0026)."""
         try:
             return RunService(session, enqueue=enqueue_run).continue_run(
-                run_id, payload.prompt, payload.max_steps, payload.executor_model
+                run_id,
+                payload.prompt,
+                payload.max_steps,
+                payload.executor_model,
+                payload.harness,
             )
         except RunContinueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

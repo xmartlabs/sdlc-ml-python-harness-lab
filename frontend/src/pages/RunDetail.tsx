@@ -16,7 +16,7 @@ import { RunProgressPanel } from "../components/RunProgressPanel";
 import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
 import { formatDuration, formatRunDate } from "../dates";
-import { harnessLabel } from "../harnesses";
+import { HARNESS_OPTIONS, harnessLabel, useNativeModels } from "../harnesses";
 import { InterviewView } from "../components/InterviewView";
 import { defineMessages, useMessages } from "../i18n";
 import type {
@@ -46,7 +46,8 @@ type RunDetailProps = {
     runId: string,
     prompt: string,
     maxSteps?: number,
-    executorModel?: string
+    executorModel?: string,
+    harness?: string
   ) => Promise<RunRecord>;
 };
 
@@ -173,8 +174,10 @@ const MESSAGES = defineMessages({
       placeholder: "What should the agent do next, starting from what is already there?",
       maxSteps: "Max steps",
       model: "Model",
-      modelHint: (current: string) =>
-        `Empty keeps ${current}. Pick or type another model of the same harness to hand it the workspace.`,
+      sameModel: (harness: string, model: string) => `Same: ${harness} · ${model}`,
+      modelHint:
+        "Pick a model of any harness (claude, codex, gemini, …) to hand it the workspace. " +
+        "Its CLI starts fresh on the same files.",
       note:
         "A continuation counts as a human intervention: the child is hidden from the " +
         "dashboard by default so it is not compared against one-shot runs.",
@@ -479,8 +482,10 @@ const MESSAGES = defineMessages({
       placeholder: "¿Qué debería hacer el agente a continuación, partiendo de lo que ya existe?",
       maxSteps: "Pasos máximos",
       model: "Modelo",
-      modelHint: (current: string) =>
-        `Vacío mantiene ${current}. Elegí o escribí otro modelo del mismo arnés para pasarle el workspace.`,
+      sameModel: (harness: string, model: string) => `Igual: ${harness} · ${model}`,
+      modelHint:
+        "Elegí un modelo de cualquier arnés (claude, codex, gemini, …) para pasarle el workspace. " +
+        "Su CLI arranca de cero sobre los mismos archivos.",
       note:
         "Una continuación cuenta como intervención humana: la corrida hija queda oculta " +
         "del dashboard por defecto para no compararla contra corridas de un solo intento.",
@@ -819,14 +824,37 @@ function modelFromCommand(command: string[] | undefined): string {
   return command && i >= 0 && i + 1 < command.length ? command[i + 1] : "";
 }
 
-/** The models a continuation can switch to: the same harness's own menu. */
-async function continuationModels(harness: string): Promise<string[]> {
-  if (harness === "opencode") {
-    const catalog = await api.listModels();
-    return catalog.models.filter((item) => item.routable !== false).map((item) => item.id);
-  }
-  const native = await api.listNativeModels();
-  return (native[harness] ?? []).map((item) => item.id);
+/** Who serves each harness, so the Continue menu reads "codex · OpenAI". */
+const HARNESS_PROVIDERS: Record<string, string> = {
+  claude: "Anthropic",
+  codex: "OpenAI",
+  gemini: "Google",
+  antigravity_cli: "Gemini API",
+  opencode: "gateway"
+};
+
+/** One Continue menu entry: a harness and one of its models (ADR-0113). */
+type ContinueChoice = { harness: string; model: string; label: string };
+
+/** The Continue menu, one group per harness, the run's own harness first. */
+function continueGroups(
+  runHarness: string,
+  native: Record<string, { id: string; label: string }[]>,
+  gateway: { id: string; label?: string }[]
+): { harness: string; choices: ContinueChoice[] }[] {
+  const order = [runHarness, ...HARNESS_OPTIONS.filter((item) => item !== runHarness)];
+  return order
+    .map((harness) => {
+      const models =
+        harness === "opencode"
+          ? gateway.map((item) => ({ id: item.id, label: item.label || item.id }))
+          : native[harness] ?? [];
+      return {
+        harness,
+        choices: models.map((item) => ({ harness, model: item.id, label: item.label }))
+      };
+    })
+    .filter((group) => group.choices.length > 0);
 }
 
 export function RunDetail({
@@ -846,8 +874,10 @@ export function RunDetail({
   const [retryOptions, setRetryOptions] = useState<RetryOptions | null>(null);
   const [continuePrompt, setContinuePrompt] = useState("");
   const [continueSteps, setContinueSteps] = useState(3);
-  const [continueModel, setContinueModel] = useState("");
-  const [modelChoices, setModelChoices] = useState<string[]>([]);
+  // "harness::model", or "" to keep the run's own harness and model.
+  const [continueChoice, setContinueChoice] = useState("");
+  const [gatewayModels, setGatewayModels] = useState<{ id: string; label?: string }[]>([]);
+  const nativeModels = useNativeModels();
   const [scoreValue, setScoreValue] = useState(0);
   const [interventionsValue, setInterventionsValue] = useState(0);
   const [notesValue, setNotesValue] = useState("");
@@ -1104,23 +1134,25 @@ export function RunDetail({
     };
   }, [run?.run_id, run?.state]);
 
-  // The Continue panel's model suggestions, read only when it can show.
+  // The gateway's models, for a continuation on opencode; read only when the
+  // Continue panel can show. The native CLIs' menus come from useNativeModels.
   const continuable =
     run !== null && onContinueRun !== undefined && CONTINUABLE_STATES.includes(run.state);
   useEffect(() => {
     if (!continuable) return;
     let active = true;
-    continuationModels(harness)
-      .then((ids) => {
-        if (active) setModelChoices(ids);
+    api
+      .listModels()
+      .then((catalog) => {
+        if (active) setGatewayModels(catalog.models.filter((item) => item.routable !== false));
       })
       .catch(() => {
-        // Suggestions only: the field still takes a typed model id.
+        // No gateway: opencode simply has no models to offer here.
       });
     return () => {
       active = false;
     };
-  }, [continuable, harness]);
+  }, [continuable]);
 
   if (run === null) {
     return (
@@ -1167,10 +1199,11 @@ export function RunDetail({
     }
     setActionPending(true);
     setActionError(null);
-    onContinueRun(run.run_id, prompt, continueSteps, continueModel.trim())
+    const [nextHarness, nextModel] = continueChoice ? continueChoice.split("::") : ["", ""];
+    onContinueRun(run.run_id, prompt, continueSteps, nextModel, nextHarness)
       .then((created) => {
         setContinuePrompt("");
-        setContinueModel("");
+        setContinueChoice("");
         navigate(`/advanced/runs/${created.run_id}`);
       })
       .catch((error: Error) => setActionError(error.message))
@@ -1655,18 +1688,30 @@ export function RunDetail({
             </label>
             <label>
               <span>{m.continue.model}</span>
-              <input
-                list="continue-model-choices"
-                onChange={(event) => setContinueModel(event.target.value)}
-                placeholder={currentModel}
-                title={m.continue.modelHint(currentModel || "—")}
-                value={continueModel}
-              />
-              <datalist id="continue-model-choices">
-                {modelChoices.map((id) => (
-                  <option key={id} value={id} />
+              <select
+                onChange={(event) => setContinueChoice(event.target.value)}
+                title={m.continue.modelHint}
+                value={continueChoice}
+              >
+                <option value="">
+                  {m.continue.sameModel(harnessLabel(harness), currentModel || "—")}
+                </option>
+                {continueGroups(harness, nativeModels, gatewayModels).map((group) => (
+                  <optgroup
+                    key={group.harness}
+                    label={`${harnessLabel(group.harness)} · ${HARNESS_PROVIDERS[group.harness] ?? ""}`}
+                  >
+                    {group.choices.map((choice) => (
+                      <option
+                        key={`${choice.harness}::${choice.model}`}
+                        value={`${choice.harness}::${choice.model}`}
+                      >
+                        {choice.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label>
               <span>{m.continue.maxSteps}</span>

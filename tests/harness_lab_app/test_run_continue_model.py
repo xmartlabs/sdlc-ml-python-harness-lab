@@ -94,3 +94,55 @@ def test_naming_the_same_model_keeps_the_effort(service):
     child = service.continue_run(parent, "Go on.", executor_model="claude-sonnet-5-5")
 
     assert service.get_run_config(child.run_config_id).executor_effort == "high"
+
+
+def test_a_continuation_can_hand_the_workspace_to_another_harness(service):
+    parent = _finished_parent(service)
+
+    child = service.continue_run(
+        parent, "Make it realistic.", executor_model="gpt-6.3-astra", harness="codex"
+    )
+
+    config = service.get_run_config(child.run_config_id)
+    assert (config.harness, config.executor_model, config.executor_effort) == (
+        "codex",
+        "gpt-6.3-astra",
+        "",
+    )
+    assert config.resume is True
+    events = [event.message for event in service.session.query(RunEvent).all()]
+    assert f"Continues run {parent} with codex · gpt-6.3-astra" in events
+
+
+def test_a_new_harness_never_inherits_the_parents_model(service):
+    # claude-sonnet-5-5 means nothing to gemini: empty is the CLI's own default.
+    parent = _finished_parent(service)
+
+    child = service.continue_run(parent, "Go on.", harness="gemini")
+
+    config = service.get_run_config(child.run_config_id)
+    assert config.harness == "gemini"
+    assert config.executor_model is None
+    assert config.planner_model is None
+    assert config.executor_effort == ""
+
+
+def test_naming_the_parents_harness_is_the_same_as_leaving_it_unset(service):
+    parent = _finished_parent(service)
+
+    child = service.continue_run(parent, "Go on.", harness="claude")
+
+    config = service.get_run_config(child.run_config_id)
+    assert (config.executor_model, config.executor_effort) == (
+        "claude-sonnet-5-5",
+        "high",
+    )
+
+
+def test_the_request_refuses_an_unknown_harness():
+    from pydantic import ValidationError
+
+    from harness_lab_app.schemas import RunContinueRequest
+
+    with pytest.raises(ValidationError):
+        RunContinueRequest(prompt="Go on.", harness="cursor")

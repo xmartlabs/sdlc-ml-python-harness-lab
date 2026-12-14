@@ -323,9 +323,10 @@ export default function App() {
     runId: string,
     prompt: string,
     maxSteps?: number,
-    executorModel?: string
+    executorModel?: string,
+    harness?: string
   ) => {
-    const created = await api.continueRun(runId, prompt, maxSteps, executorModel);
+    const created = await api.continueRun(runId, prompt, maxSteps, executorModel, harness);
     setRuns((current) => [created, ...current.filter((run) => run.run_id !== created.run_id)]);
     return created;
   };
