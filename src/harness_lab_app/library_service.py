@@ -243,6 +243,7 @@ class LibraryService:
         shown = Path(host_root) / "data" / "exports" / folder if host_root else target
         return {
             "run_id": run_id,
+            "folder": folder,
             "path": str(shown),
             "files": files,
             "bytes": tree_bytes(target),

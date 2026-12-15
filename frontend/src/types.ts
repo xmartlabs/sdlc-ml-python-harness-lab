@@ -856,6 +856,9 @@ export type LibraryItem = {
 
 export type LibraryExport = {
   run_id: string;
+  /** The export's folder name under data/exports/. */
+  folder: string;
+  /** Where it is on the computer that runs the lab. */
   path: string;
   files: number;
   bytes: number;

@@ -241,9 +241,10 @@ def test_a_second_export_never_replaces_the_first(lab):
     assert second["path"] != first["path"]
     assert second["path"].startswith(first["path"] + "-")
     assert (exports / "city-K-002" / "my-commit.txt").is_file()
-    assert (
-        exports / second["path"].rsplit("/", 1)[1] / "scripts" / "city.gd"
-    ).is_file()
+    # `folder` names the export on disk: "Open in terminal" opens exactly it.
+    assert first["folder"] == "city-K-002"
+    assert second["path"].endswith("/" + second["folder"])
+    assert (exports / second["folder"] / "scripts" / "city.gd").is_file()
 
 
 @pytest.mark.parametrize("mode", ["resume", "scratch", "continue"])

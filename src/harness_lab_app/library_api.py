@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlmodel import Session  # noqa: TC002 - FastAPI resolves Depends at runtime
 
+from harness_lab_app import native_auth, terminal_helper
 from harness_lab_app.db import get_session
 from harness_lab_app.library_service import LibraryError, LibraryService
 
@@ -22,6 +23,24 @@ def _http(exc: Exception) -> HTTPException:
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail=str(exc))
     return HTTPException(status_code=409, detail=str(exc))
+
+
+@library_router.get("/api/terminal-helper")
+def terminal_helper_address():
+    """Where the host's terminal helper listens, and its token (ADR-0114).
+
+    The page calls the helper itself, since only the helper runs on the host.
+    The file lives in the credential store, mounted read-only here and never
+    whole into a run's container.
+    """
+    info = terminal_helper.read_info(terminal_helper.info_path(native_auth.auth_root()))
+    if info is None:
+        raise HTTPException(
+            status_code=404,
+            detail="The terminal helper is not running. Start it with "
+            "`make terminal-helper-start` on the computer that runs the lab.",
+        )
+    return {"url": info["url"], "token": info["token"]}
 
 
 @library_router.get("/api/library")

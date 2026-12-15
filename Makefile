@@ -472,6 +472,7 @@ app-up:
 		echo "ℹ️  The 3D cases (chess3d, racing3d, opencity3d) need their Godot image, not built yet."; \
 		echo "    Build it once with: make images-3d   (a few minutes; the run preflight refuses them until then)"; \
 	fi
+	@$(MAKE) --no-print-directory terminal-helper-start
 
 # Stop the dev stack. Containers are removed; named volumes and everything
 # under data/ survive, so `make app-up` brings the same lab back.
@@ -481,6 +482,7 @@ app-up:
 app-down:
 	@echo "🛑 Stopping local web app stack..."
 	@docker compose --profile dev down
+	@$(MAKE) --no-print-directory terminal-helper-stop
 	@echo "✅ Stack stopped. 'make app-up' to start it again."
 
 # Always-on stack (prod, ADR-0019): the SPA is baked into nginx, which also
@@ -497,11 +499,46 @@ app-up-prod:
 	@docker compose --profile prod build api worker frontend-prod game-runtime
 	@HARNESS_LAB_API_BIND_ADDR=127.0.0.1 \
 		docker compose --profile prod up -d api worker worker-parallel worker-interactive redis frontend-prod
+	@$(MAKE) --no-print-directory terminal-helper-start
 	@echo "✅ http://localhost:8080 (set HARNESS_LAB_BIND_ADDR=0.0.0.0 for LAN access)"
 
 app-down-prod:
 	@echo "🛑 Stopping always-on stack..."
 	@docker compose --profile prod down
+	@$(MAKE) --no-print-directory terminal-helper-stop
+
+# "Open in terminal" on a library export (ADR-0114). The API runs in Docker and
+# cannot start a program on the host, so this stdlib-only helper runs on the
+# host, on loopback, and opens the default terminal in a data/exports/ folder.
+# app-up / app-up-prod start it and app-down / app-down-prod stop it. It does
+# not restart with the host the way the containers do; run
+# `make terminal-helper-start` again after a reboot.
+#
+# Its address and token go to $(AUTH_DIR)/terminal-helper.json: outside the
+# repository, which every run's container mounts, and read-only in the API's.
+TERMINAL_HELPER = src/harness_lab_app/terminal_helper.py --auth-dir "$(AUTH_DIR)"
+TERMINAL_HELPER_PY = $(if $(wildcard $(VENV_DIR)/bin/python),$(VENV_DIR)/bin/python,python3)
+.PHONY: terminal-helper terminal-helper-start terminal-helper-stop terminal-helper-status
+terminal-helper:
+	@mkdir -p "$(AUTH_DIR)" && chmod 700 "$(AUTH_DIR)"
+	@$(TERMINAL_HELPER_PY) $(TERMINAL_HELPER)
+
+terminal-helper-start:
+	@mkdir -p data/app "$(AUTH_DIR)" && chmod 700 "$(AUTH_DIR)"
+	@nohup $(TERMINAL_HELPER_PY) $(TERMINAL_HELPER) --detach >> data/app/terminal-helper.log 2>&1 &
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		if $(TERMINAL_HELPER_PY) $(TERMINAL_HELPER) --status >/dev/null 2>&1; then \
+			echo "🖥️  Terminal helper running: library exports can open in a terminal."; exit 0; \
+		fi; \
+		sleep 0.5; \
+	done; \
+	echo "⚠️  The terminal helper did not start; see data/app/terminal-helper.log"
+
+terminal-helper-stop:
+	@$(TERMINAL_HELPER_PY) $(TERMINAL_HELPER) --stop >/dev/null 2>&1 || true
+
+terminal-helper-status:
+	@$(TERMINAL_HELPER_PY) $(TERMINAL_HELPER) --status
 
 # Snapshot the state the lab cannot regenerate: the database, run artifacts,
 # staged skills and .env. Everything else is rebuildable from git.

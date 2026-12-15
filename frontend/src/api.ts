@@ -144,6 +144,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Why the host's terminal helper did not open an export (ADR-0114). */
+export type TerminalOpenFailure = "not_running" | "unreachable" | "failed";
+
+export class TerminalOpenError extends Error {
+  reason: TerminalOpenFailure;
+
+  constructor(reason: TerminalOpenFailure, message: string) {
+    super(message);
+    this.name = "TerminalOpenError";
+    this.reason = reason;
+  }
+}
+
 /** Fired when any request comes back 401, so the shell can show the login form. */
 export const SESSION_EXPIRED_EVENT = "harness-lab:session-expired";
 
@@ -952,6 +965,36 @@ export const api = {
     request<void>(`/api/library/${runId}`, { method: "DELETE" }),
   exportRun: (runId: string) =>
     request<LibraryExport>(`/api/library/${runId}/export`, { method: "POST" }),
+  /**
+   * Opens a terminal at an export (ADR-0114). The API, in Docker, only says
+   * where the host's terminal helper listens and hands over its token; the
+   * page then calls the helper itself, on this computer's loopback.
+   */
+  openExportInTerminal: async (folder: string): Promise<void> => {
+    let helper: { url: string; token: string };
+    try {
+      helper = await request<{ url: string; token: string }>("/api/terminal-helper");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        throw new TerminalOpenError("not_running", error.message);
+      }
+      throw error;
+    }
+    let response: Response;
+    try {
+      response = await fetch(`${helper.url}/open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder, token: helper.token })
+      });
+    } catch {
+      throw new TerminalOpenError("unreachable", helper.url);
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { detail?: string };
+      throw new TerminalOpenError("failed", body.detail ?? response.statusText);
+    }
+  },
   libraryCoverUrl: (runId: string) => `/api/library/${runId}/cover`,
   reconcileActivity: () =>
     request<{ status: string }>("/api/activity/reconcile", { method: "POST" }),
