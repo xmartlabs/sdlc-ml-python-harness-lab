@@ -16,7 +16,10 @@ import { RunProgressPanel } from "../components/RunProgressPanel";
 import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
 import { formatDuration, formatRunDate } from "../dates";
-import { HARNESS_OPTIONS, harnessLabel, useNativeModels } from "../harnesses";
+import { harnessLabel } from "../harnesses";
+import { armLabel, HarnessModelChooser } from "../components/guide/HarnessModelChooser";
+import { armFor, encodeArm, loadModels, loadNative } from "../components/guide/guideData";
+import type { Harness } from "../components/guide/guideData";
 import { InterviewView } from "../components/InterviewView";
 import { defineMessages, useMessages } from "../i18n";
 import type {
@@ -24,6 +27,8 @@ import type {
   AuditRecord,
   ImprovementsDoc,
   LangfuseStatus,
+  ModelOption,
+  NativeModelRecord,
   ProposalIssue,
   RunContext,
   RunEventRecord,
@@ -47,7 +52,8 @@ type RunDetailProps = {
     prompt: string,
     maxSteps?: number,
     executorModel?: string,
-    harness?: string
+    harness?: string,
+    executorEffort?: string
   ) => Promise<RunRecord>;
 };
 
@@ -174,10 +180,11 @@ const MESSAGES = defineMessages({
       placeholder: "What should the agent do next, starting from what is already there?",
       maxSteps: "Max steps",
       model: "Model",
-      sameModel: (harness: string, model: string) => `Same: ${harness} · ${model}`,
-      modelHint:
-        "Pick a model of any harness (claude, codex, gemini, …) to hand it the workspace. " +
-        "Its CLI starts fresh on the same files.",
+      sameModel: (arm: string) => `Continues with ${arm}, as this run did.`,
+      handoff: (arm: string) =>
+        `Hands the workspace to ${arm}. Its CLI starts fresh on the same files.`,
+      keepSame: "Keep this run's model",
+      defaultModel: "its default model",
       note:
         "A continuation counts as a human intervention: the child is hidden from the " +
         "dashboard by default so it is not compared against one-shot runs.",
@@ -482,10 +489,11 @@ const MESSAGES = defineMessages({
       placeholder: "¿Qué debería hacer el agente a continuación, partiendo de lo que ya existe?",
       maxSteps: "Pasos máximos",
       model: "Modelo",
-      sameModel: (harness: string, model: string) => `Igual: ${harness} · ${model}`,
-      modelHint:
-        "Elegí un modelo de cualquier arnés (claude, codex, gemini, …) para pasarle el workspace. " +
-        "Su CLI arranca de cero sobre los mismos archivos.",
+      sameModel: (arm: string) => `Sigue con ${arm}, como esta corrida.`,
+      handoff: (arm: string) =>
+        `Le pasa el workspace a ${arm}. Su CLI arranca de cero sobre los mismos archivos.`,
+      keepSame: "Mantener el modelo de esta corrida",
+      defaultModel: "su modelo por defecto",
       note:
         "Una continuación cuenta como intervención humana: la corrida hija queda oculta " +
         "del dashboard por defecto para no compararla contra corridas de un solo intento.",
@@ -824,39 +832,6 @@ function modelFromCommand(command: string[] | undefined): string {
   return command && i >= 0 && i + 1 < command.length ? command[i + 1] : "";
 }
 
-/** Who serves each harness, so the Continue menu reads "codex · OpenAI". */
-const HARNESS_PROVIDERS: Record<string, string> = {
-  claude: "Anthropic",
-  codex: "OpenAI",
-  gemini: "Google",
-  antigravity_cli: "Gemini API",
-  opencode: "gateway"
-};
-
-/** One Continue menu entry: a harness and one of its models (ADR-0113). */
-type ContinueChoice = { harness: string; model: string; label: string };
-
-/** The Continue menu, one group per harness, the run's own harness first. */
-function continueGroups(
-  runHarness: string,
-  native: Record<string, { id: string; label: string }[]>,
-  gateway: { id: string; label?: string }[]
-): { harness: string; choices: ContinueChoice[] }[] {
-  const order = [runHarness, ...HARNESS_OPTIONS.filter((item) => item !== runHarness)];
-  return order
-    .map((harness) => {
-      const models =
-        harness === "opencode"
-          ? gateway.map((item) => ({ id: item.id, label: item.label || item.id }))
-          : native[harness] ?? [];
-      return {
-        harness,
-        choices: models.map((item) => ({ harness, model: item.id, label: item.label }))
-      };
-    })
-    .filter((group) => group.choices.length > 0);
-}
-
 export function RunDetail({
   run,
   runs = [],
@@ -874,10 +849,15 @@ export function RunDetail({
   const [retryOptions, setRetryOptions] = useState<RetryOptions | null>(null);
   const [continuePrompt, setContinuePrompt] = useState("");
   const [continueSteps, setContinueSteps] = useState(3);
-  // "harness::model", or "" to keep the run's own harness and model.
-  const [continueChoice, setContinueChoice] = useState("");
-  const [gatewayModels, setGatewayModels] = useState<{ id: string; label?: string }[]>([]);
-  const nativeModels = useNativeModels();
+  // The arm picked in the chooser (`harness|model|effort`), or "" to keep the
+  // run's own (ADR-0113).
+  const [continueArm, setContinueArm] = useState("");
+  // The chooser reads its tab and effort once: bumped to reopen it on this
+  // run's arm after "Keep this run's model".
+  const [chooserResets, setChooserResets] = useState(0);
+  // What the chooser lists, also used to name the picked arm.
+  const [catalogModels, setCatalogModels] = useState<ModelOption[]>([]);
+  const [nativeMenus, setNativeMenus] = useState<Record<string, NativeModelRecord[]>>({});
   const [scoreValue, setScoreValue] = useState(0);
   const [interventionsValue, setInterventionsValue] = useState(0);
   const [notesValue, setNotesValue] = useState("");
@@ -1134,21 +1114,19 @@ export function RunDetail({
     };
   }, [run?.run_id, run?.state]);
 
-  // The gateway's models, for a continuation on opencode; read only when the
-  // Continue panel can show. The native CLIs' menus come from useNativeModels.
+  // The menus the Continue chooser shows, read only when the panel can show.
+  // Both loaders are cached and never reject: no gateway is an empty list.
   const continuable =
     run !== null && onContinueRun !== undefined && CONTINUABLE_STATES.includes(run.state);
   useEffect(() => {
     if (!continuable) return;
     let active = true;
-    api
-      .listModels()
-      .then((catalog) => {
-        if (active) setGatewayModels(catalog.models.filter((item) => item.routable !== false));
-      })
-      .catch(() => {
-        // No gateway: opencode simply has no models to offer here.
-      });
+    void loadModels().then((rows) => {
+      if (active) setCatalogModels(rows);
+    });
+    void loadNative().then((menus) => {
+      if (active) setNativeMenus(menus);
+    });
     return () => {
       active = false;
     };
@@ -1189,7 +1167,20 @@ export function RunDetail({
   const continueStep = retryOptions?.continue_from_step ?? null;
 
   const canContinue = onContinueRun !== undefined && CONTINUABLE_STATES.includes(run.state);
-  const currentModel = modelFromCommand(run.command);
+  // This run's own arm, as the chooser encodes one: the one it opens on.
+  const parentArm = encodeArm(
+    (runContext?.harness || harness) as Harness,
+    runContext?.executor_model || modelFromCommand(run.command),
+    runContext?.executor_effort || ""
+  );
+  const handoffArm = continueArm && continueArm !== parentArm ? continueArm : "";
+  // A run with no model ran at its CLI's default: say so, not "claude · ".
+  const nameArm = (value: string) => {
+    const arm = armFor(value);
+    return arm.model
+      ? armLabel(value, catalogModels, nativeMenus)
+      : `${harnessLabel(arm.harness)} · ${m.continue.defaultModel}`;
+  };
   const children = runs.filter((item) => item.parent_run_id === run.run_id);
 
   const handleContinue = () => {
@@ -1199,11 +1190,12 @@ export function RunDetail({
     }
     setActionPending(true);
     setActionError(null);
-    const [nextHarness, nextModel] = continueChoice ? continueChoice.split("::") : ["", ""];
-    onContinueRun(run.run_id, prompt, continueSteps, nextModel, nextHarness)
+    // Nothing picked, or this run's own arm: the server keeps the parent's.
+    const next = handoffArm ? armFor(handoffArm) : null;
+    onContinueRun(run.run_id, prompt, continueSteps, next?.model, next?.harness, next?.effort)
       .then((created) => {
         setContinuePrompt("");
-        setContinueChoice("");
+        setContinueArm("");
         navigate(`/advanced/runs/${created.run_id}`);
       })
       .catch((error: Error) => setActionError(error.message))
@@ -1687,33 +1679,6 @@ export function RunDetail({
               />
             </label>
             <label>
-              <span>{m.continue.model}</span>
-              <select
-                onChange={(event) => setContinueChoice(event.target.value)}
-                title={m.continue.modelHint}
-                value={continueChoice}
-              >
-                <option value="">
-                  {m.continue.sameModel(harnessLabel(harness), currentModel || "—")}
-                </option>
-                {continueGroups(harness, nativeModels, gatewayModels).map((group) => (
-                  <optgroup
-                    key={group.harness}
-                    label={`${harnessLabel(group.harness)} · ${HARNESS_PROVIDERS[group.harness] ?? ""}`}
-                  >
-                    {group.choices.map((choice) => (
-                      <option
-                        key={`${choice.harness}::${choice.model}`}
-                        value={`${choice.harness}::${choice.model}`}
-                      >
-                        {choice.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <label>
               <span>{m.continue.maxSteps}</span>
               <select
                 onChange={(event) => setContinueSteps(Number(event.target.value))}
@@ -1726,6 +1691,29 @@ export function RunDetail({
                 ))}
               </select>
             </label>
+          </div>
+          <div className="continue-model">
+            <span className="guide-field-label">{m.continue.model}</span>
+            <p className="muted small continue-model-summary">
+              {handoffArm ? m.continue.handoff(nameArm(handoffArm)) : m.continue.sameModel(nameArm(parentArm))}
+              {handoffArm ? (
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    setContinueArm("");
+                    setChooserResets((count) => count + 1);
+                  }}
+                  type="button"
+                >
+                  {m.continue.keepSame}
+                </button>
+              ) : null}
+            </p>
+            <HarnessModelChooser
+              key={`${parentArm}#${chooserResets}`}
+              onPick={setContinueArm}
+              value={continueArm || parentArm}
+            />
           </div>
           <p className="muted">{m.continue.note}</p>
           <div className="panel-actions score-panel-actions">

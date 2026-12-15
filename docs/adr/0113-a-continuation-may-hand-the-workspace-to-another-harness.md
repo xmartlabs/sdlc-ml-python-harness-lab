@@ -28,14 +28,21 @@ CLI can read.
 - A new harness takes nothing of the parent's that belongs to the old CLI. The
   model is the requested `executor_model` or, empty, the new CLI's default. The
   planner is cleared, and the effort is dropped, as for any new model.
+- It also accepts an optional `executor_effort`, picked with the model as one
+  arm. Unset, the rule above applies: the parent's effort with the same model,
+  the CLI default otherwise. Set, empty included, it is the child's effort, so
+  Sonnet at `high` can hand off to Sonnet at `low`. Preflight refuses a level
+  the model does not accept.
 - Preflight checks the child as any run of that harness: the codex or gemini
   login, the Antigravity key, the claude credentials. A missing login fails at
   creation, not mid-run.
 - The child's log says `Continues run <parent> with <harness> · <model>`.
-- The run page's *Continue* panel replaces the typed *Model* field with one
-  menu grouped by harness ("claude · Anthropic", "codex · OpenAI", "gemini ·
-  Google", "Antigravity CLI · Gemini API", "opencode · gateway"). The parent's
-  harness comes first, and the first entry keeps the parent's harness and model.
+- The run page's *Continue* panel replaces the typed *Model* field with the
+  harness-and-model chooser the guided runs use (ADR-0093): one tab per
+  harness with its login state, opencode's local and gateway models by
+  provider, claude's effort and Antigravity's level. It opens on the parent's
+  arm, and a line above it says whether the child continues with that arm or
+  hands the workspace to another; *Keep this run's model* undoes a pick.
 
 ## Consequences
 
@@ -48,6 +55,9 @@ CLI can read.
 - The workspace may hold files one CLI wrote for itself, such as a `CLAUDE.md`
   or `AGENTS.md`. The next CLI reads them or ignores them as it would in any
   repository. The lab does not clean them.
-- The *Model* field no longer takes a typed id. Every id in the menu comes from
-  the native catalog or the gateway; a model missing from them is added to
+- The *Model* field no longer takes a typed id. Every id in the chooser comes
+  from the native catalog or the gateway; a model missing from them is added to
   `native_models.py`, as when codex 0.177.3 brought `gpt-6.3-astra`.
+- The chooser shows what a run would be refused for: a CLI without login is a
+  blocked tab that links to Agent CLIs, and a model the gateway cannot route is
+  a disabled card with the reason. A first menu listed both as if they ran.

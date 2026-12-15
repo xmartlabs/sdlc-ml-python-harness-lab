@@ -3703,6 +3703,7 @@ def create_app() -> FastAPI:
                 payload.max_steps,
                 payload.executor_model,
                 payload.harness,
+                payload.executor_effort,
             )
         except RunContinueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
