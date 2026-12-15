@@ -143,6 +143,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0111 — Active now lists what runs, and reconciles sandboxes with docker](0111-active-now-reconciles-sandboxes-with-docker.md)
 - [0112 — Runs worth keeping live in a library; the rest can be purged](0112-runs-worth-keeping-live-in-a-library.md)
 - [0113 — A continuation may hand the workspace to another harness](0113-a-continuation-may-hand-the-workspace-to-another-harness.md)
+- [0114 — A host helper opens a library export in a terminal](0114-a-host-helper-opens-an-export-in-a-terminal.md)
 
 ## Why ADRs exist
 

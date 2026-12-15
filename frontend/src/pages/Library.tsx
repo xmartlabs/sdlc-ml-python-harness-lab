@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { api } from "../api";
+import { api, TerminalOpenError } from "../api";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Spinner } from "../components/Spinner";
 import { IconStar } from "../components/icons";
@@ -30,6 +30,14 @@ const MESSAGES = defineMessages({
     exporting: "Exporting…",
     exported: (path: string, files: number, size: string) =>
       `Copied ${files} files (${size}) to ${path}`,
+    openTerminal: "Open in terminal",
+    openingTerminal: "Opening…",
+    terminalOpened: "Opened in a new terminal window.",
+    terminalNotRunning:
+      "The terminal helper is not running. Start it with make terminal-helper-start (make app-up starts it too).",
+    terminalUnreachable:
+      "Could not reach the terminal helper on this computer. Start it with make terminal-helper-start.",
+    terminalFailed: (detail: string) => `Could not open a terminal: ${detail}`,
     remove: "Remove",
     removeConfirm: (runId: string) =>
       `Remove ${runId} from the library? The run stays, but its workspace can be purged again.`,
@@ -52,6 +60,14 @@ const MESSAGES = defineMessages({
     exporting: "Exportando…",
     exported: (path: string, files: number, size: string) =>
       `Se copiaron ${files} archivos (${size}) a ${path}`,
+    openTerminal: "Abrir en terminal",
+    openingTerminal: "Abriendo…",
+    terminalOpened: "Se abrió en una ventana nueva de la terminal.",
+    terminalNotRunning:
+      "El helper de terminal no está corriendo. Arrancalo con make terminal-helper-start (make app-up también lo arranca).",
+    terminalUnreachable:
+      "No se pudo contactar al helper de terminal en esta computadora. Arrancalo con make terminal-helper-start.",
+    terminalFailed: (detail: string) => `No se pudo abrir una terminal: ${detail}`,
     remove: "Sacar",
     removeConfirm: (runId: string) =>
       `¿Sacar ${runId} de la librería? La corrida queda, pero su workspace vuelve a poder purgarse.`,
@@ -65,6 +81,16 @@ function formatBytes(size: number): string {
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KiB`;
   if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(0)} MiB`;
   return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * The terminal helper opens a window on the computer that runs the lab, so the
+ * button is offered only to a page open on that same computer.
+ */
+function onLabComputer(): boolean {
+  return LOOPBACK_HOSTS.has(window.location.hostname);
 }
 
 /** The models that built the run, oldest first, without repeats in a row. */
@@ -87,6 +113,8 @@ function LibraryCard({
   const [note, setNote] = useState(item.note);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<LibraryExport | null>(null);
+  const [terminal, setTerminal] = useState<"idle" | "opening" | "opened">("idle");
+  const [terminalError, setTerminalError] = useState<string | null>(null);
 
   const save = () => {
     if (title.trim() === item.title && note.trim() === item.note) return;
@@ -97,9 +125,31 @@ function LibraryCard({
     setExporting(true);
     api
       .exportRun(item.run_id)
-      .then(setExported)
+      .then((result) => {
+        setExported(result);
+        setTerminal("idle");
+        setTerminalError(null);
+      })
       .catch((error: Error) => onError(error.message))
       .finally(() => setExporting(false));
+  };
+
+  const openInTerminal = (folder: string) => {
+    setTerminal("opening");
+    setTerminalError(null);
+    api
+      .openExportInTerminal(folder)
+      .then(() => setTerminal("opened"))
+      .catch((error: Error) => {
+        setTerminal("idle");
+        if (error instanceof TerminalOpenError && error.reason === "not_running") {
+          setTerminalError(m.terminalNotRunning);
+        } else if (error instanceof TerminalOpenError && error.reason === "unreachable") {
+          setTerminalError(m.terminalUnreachable);
+        } else {
+          setTerminalError(m.terminalFailed(error.message));
+        }
+      });
   };
 
   const remove = () => {
@@ -168,8 +218,29 @@ function LibraryCard({
         </button>
       </div>
       {exported ? (
-        <p className="callout callout--ok small" style={{ margin: 0, overflowWrap: "anywhere" }}>
-          {m.exported(exported.path, exported.files, formatBytes(exported.bytes))}
+        <div
+          className="callout callout--ok small"
+          style={{ flexDirection: "column", margin: 0, overflowWrap: "anywhere" }}
+        >
+          <p>{m.exported(exported.path, exported.files, formatBytes(exported.bytes))}</p>
+          {onLabComputer() ? (
+            <div className="row gap" style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                className="secondary"
+                disabled={terminal === "opening"}
+                onClick={() => openInTerminal(exported.folder)}
+                type="button"
+              >
+                {terminal === "opening" ? m.openingTerminal : m.openTerminal}
+              </button>
+              {terminal === "opened" ? <span className="muted">{m.terminalOpened}</span> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {terminalError ? (
+        <p className="callout callout--warning small" style={{ margin: 0, overflowWrap: "anywhere" }}>
+          {terminalError}
         </p>
       ) : null}
     </article>

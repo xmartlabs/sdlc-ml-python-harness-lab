@@ -1602,6 +1602,19 @@ it.
   prompt of every continuation) and `lab-run.json`. From there it is yours: `cd`
   into it, `git init`, and push it wherever you like. Exporting again never
   touches that folder: it writes a new one, `<run_id>-<timestamp>`.
+- **Open in terminal.** After an export, this button opens your default
+  terminal in the export's folder (ADR-0114). The API runs in Docker and cannot
+  start programs on your computer, so a small helper does it from the host.
+  `make app-up` starts the helper, `make app-down` stops it, and
+  `make terminal-helper-start` starts it again after a reboot.
+  - The button appears only when the lab is open at `localhost`, because the
+    terminal opens on the computer that runs the lab.
+  - On macOS it opens the app set to open shell scripts (Terminal unless you
+    made iTerm2 or another app the default). On Linux it opens the
+    distribution's default (`xdg-terminal-exec`, then `x-terminal-emulator`) or
+    the first terminal it finds.
+  - To pick another terminal, set `HARNESS_LAB_TERMINAL` before `make app-up`:
+    an app name on macOS (`Ghostty`), a command on Linux.
 - **Limits.** Ad hoc runs cannot be kept, because their files follow their own
   retention. A kept run cannot be retried under its own id, since that would
   replace the workspace it keeps. Continue it as a child run instead.
