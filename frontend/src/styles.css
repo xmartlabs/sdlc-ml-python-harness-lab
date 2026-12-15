@@ -6235,6 +6235,21 @@ button.guide-option[aria-pressed="true"] { border-color: var(--accent); backgrou
   color: var(--muted);
 }
 
+/* Continue panel: the run's own arm, or another harness's (ADR-0113). */
+.continue-model {
+  display: grid;
+  gap: 8px;
+  margin-top: var(--space-3, 12px);
+}
+
+.continue-model-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
 /* Ad hoc run form: which harness the agent gets (ADR-0095). */
 .adhoc-level {
   display: grid;

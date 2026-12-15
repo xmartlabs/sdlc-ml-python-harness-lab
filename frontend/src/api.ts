@@ -838,14 +838,25 @@ export const api = {
   cloneRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${runId}/clone`, { method: "POST" }),
   // Queues a child run seeded from this run's workspace (ADR-0026).
-  // An empty or missing executorModel keeps the parent's model.
-  continueRun: (runId: string, prompt: string, maxSteps?: number, executorModel?: string) =>
+  // An empty or missing executorModel keeps the parent's model; an empty or
+  // missing harness keeps the parent's harness (ADR-0110, ADR-0113). A missing
+  // executorEffort follows the model; "" is a choice: the CLI's default.
+  continueRun: (
+    runId: string,
+    prompt: string,
+    maxSteps?: number,
+    executorModel?: string,
+    harness?: string,
+    executorEffort?: string
+  ) =>
     request<RunRecord>(`/api/runs/${runId}/continue`, {
       method: "POST",
       body: JSON.stringify({
         prompt,
         max_steps: maxSteps ?? null,
-        executor_model: executorModel || null
+        executor_model: executorModel || null,
+        harness: harness || null,
+        executor_effort: executorEffort ?? null
       })
     }),
   deleteRun: (runId: string, force = false) =>

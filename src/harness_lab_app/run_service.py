@@ -1483,6 +1483,8 @@ class RunService:
         prompt: str,
         max_steps: int | None = None,
         executor_model: str | None = None,
+        harness: str | None = None,
+        executor_effort: str | None = None,
     ) -> Run:
         """Queue a child run seeded from a terminal run's workspace (ADR-0026).
 
@@ -1501,6 +1503,16 @@ class RunService:
         only with the same model, since each model accepts its own levels; a new
         model runs at its CLI's default. Preflight checks the new model as it
         would for any run.
+
+        ``harness`` hands it to another CLI (ADR-0113): what claude built, codex
+        or gemini picks up. The workspace is plain files, so nothing of the
+        parent's CLI travels with it. The parent's models and effort belong to
+        its CLI, so a new harness takes only ``executor_model`` (empty: that
+        CLI's default) and no planner.
+
+        ``executor_effort`` set (empty included) is the child's effort, picked
+        together with its model; unset, the rule above applies. Preflight
+        refuses a level the model does not accept.
 
         Unlike ``clone_run`` it does *not* join the parent's experiment. A
         continuation is a human intervention: counting it as another repetition
@@ -1526,15 +1538,26 @@ class RunService:
             raise RunContinueError("A continuation needs a follow-up prompt.")
 
         config = self.get_run_config(parent.run_config_id)
-        model = (executor_model or "").strip() or config.executor_model
-        same_model = model == config.executor_model
+        new_harness = (harness or "").strip() or config.harness
+        same_harness = new_harness == config.harness
+        requested_model = (executor_model or "").strip()
+        if same_harness:
+            model = requested_model or config.executor_model
+        else:
+            # The parent's model is an id of another CLI; it never carries over.
+            model = requested_model or None
+        same_model = same_harness and model == config.executor_model
+        if executor_effort is not None:
+            effort = executor_effort
+        else:
+            effort = config.executor_effort if same_model else ""
         new_config = RunConfigCreate(
             case_id=config.case_id,
             prompt_variant=config.prompt_variant,
-            harness=config.harness,
-            planner_model=config.planner_model,
+            harness=new_harness,
+            planner_model=config.planner_model if same_harness else None,
             executor_model=model,
-            executor_effort=config.executor_effort if same_model else "",
+            executor_effort=effort,
             # The language is part of the arm (ADR-0105): a clone or a
             # continuation interviews in the language its source did.
             case_language=config.case_language,
@@ -1561,7 +1584,13 @@ class RunService:
             parent_run_id=parent_run_id,
             target_commit=config.target_commit,
         )
-        handoff = "" if same_model else f" with {model}"
+        if same_harness:
+            same_arm = same_model and effort == config.executor_effort
+            handoff = "" if same_arm else f" with {model}"
+        else:
+            handoff = f" with {new_harness} · {model or 'its default model'}"
+        if handoff and effort:
+            handoff += f" · {effort}"
         self.session.add(
             RunEvent(run_id=run_id, message=f"Continues run {parent_run_id}{handoff}")
         )

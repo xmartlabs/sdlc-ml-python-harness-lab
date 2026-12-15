@@ -550,13 +550,28 @@ class RunContinueRequest(BaseModel):
 
     ``max_steps`` left unset inherits the parent's budget, which is what the
     operator picked for this case in the first place. ``executor_model`` left
-    unset keeps the parent's model; set, the child continues with that model in
-    the same harness.
+    unset keeps the parent's model; set, the child continues with that model.
+    ``harness`` left unset keeps the parent's harness; set to another one, the
+    child hands the workspace to that CLI (ADR-0113), with ``executor_model``
+    naming one of its models or, empty, the CLI's own default.
+    ``executor_effort`` left unset keeps the parent's effort when the model is
+    the same and the CLI default otherwise; set (empty included), it is the
+    child's effort, picked with the model as one arm.
     """
 
     prompt: str
     max_steps: int | None = None
     executor_model: str | None = None
+    executor_effort: str | None = None
+    harness: str | None = Field(
+        default=None, pattern="^(claude|opencode|codex|gemini|antigravity_cli)$"
+    )
+
+    @field_validator("executor_effort")
+    @classmethod
+    def validate_executor_effort(cls, value: str | None) -> str | None:
+        # None inherits; "" is a choice (the CLI default), so keep them apart.
+        return None if value is None else _normalize_effort(value)
 
     @field_validator("prompt")
     @classmethod
