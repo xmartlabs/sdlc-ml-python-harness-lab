@@ -20,6 +20,24 @@ data/app
 data/runs
 data/tmp
 
+# Local working data with no build-time consumer either. `COPY . .` copied all
+# of it into the runner and API images: 3.2 GB on 2026-12-16, most of it the
+# LiDAR extract under data/geo. At runtime the repository is bound over /app,
+# so the copy in the image was never read. `backups/` also holds snapshots of
+# `.env` and the database, which have no business in any image.
+data/geo
+data/exports
+data/checkouts
+data/target-mirrors
+data/pnpm-store
+data/agent-episodes
+# Calibration solutions: masked from every agent at runtime (ADR-0079), and no
+# image needs them. Kept out so an image never carries an answer key.
+data/reference
+backups
+shots
+.intake
+
 # Harness lifecycle candidate worktrees — never part of an image.
 .worktrees
 
