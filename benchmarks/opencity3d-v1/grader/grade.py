@@ -810,7 +810,11 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def harvest(workspace: Path, run_id: str) -> int:
     grade = workspace / GRADE_DIR
-    if grade.exists():
+    # The workspace is the agent's. A link here would make the lab write its
+    # answers, or read planted ones, wherever the agent pointed it.
+    if grade.is_symlink() or grade.is_file():
+        grade.unlink()
+    elif grade.exists():
         shutil.rmtree(grade)
     grade.mkdir(parents=True)
     started = time.monotonic()
@@ -939,6 +943,10 @@ class Grade:
     def __init__(self, workspace: Path) -> None:
         self.workspace = workspace
         self.dir = workspace / GRADE_DIR
+        if self.dir.is_symlink():
+            # Planted answers are the workspace's doing: a failure, never
+            # "could not measure".
+            raise ValueError(f"{GRADE_DIR} is a link; the harvest writes a real folder")
         if not (self.dir / "probe.json").is_file():
             raise Unmeasured(
                 "no harvest in this workspace; run `grade.py harvest` first"
