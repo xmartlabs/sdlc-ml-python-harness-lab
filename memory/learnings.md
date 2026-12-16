@@ -3964,3 +3964,12 @@ Analysis only; see `docs/plans/2026-12-16-realistic-3d-and-compute-lanes.md`.
   low-poly kit and the cars got worse. A queue of ten items finished in one step.
   Put real files in the workspace or name their `/app` path, and pace one item
   per step.
+- "Continue from step N" on a continuation also lost work. `retry_run` restored
+  step N-1's snapshot, then the worker re-seeded the parent's workspace over it.
+  On 2026-12-16 a codex web run lost its block 1 (plan, 380 buildings, coast), and
+  steps 2-10 spent about 60 s each fixing focus bugs in the parent's demo. The seed
+  is now skipped when `resume_from_step` > 1.
+- An agent that starts a server in the foreground (`python -m http.server`) stalls
+  the run: after 10 minutes with no output the watchdog kills it (gemini,
+  2026-12-16, after 33 minutes of work). Ask for `nohup … &` with a timeout in
+  long prompts.
