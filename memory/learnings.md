@@ -3948,3 +3948,19 @@ Analysis only; see `docs/plans/2026-12-16-realistic-3d-and-compute-lanes.md`.
   `backups/` held copies of `.env` and the database.
 - Forward+ on lavapipe records a Godot movie at 0.05–0.08 s per frame on the M-series
   host, not "about a second" (ADR-0118).
+- "Retry from scratch" on a continuation must keep `--resume`. The task re-copies
+  the parent's workspace, but `--fresh` made the runner wipe it to the case
+  starter, and the agent rebuilt the game from one JSON file (gemini, Godot
+  opencity, 2026-12-15: 45/46 before the retry, 31/46 and magenta boxes after).
+  `retry_run` now keeps `resume` for a run with a parent.
+- An agent's container sees all of `data/runs/`, so an agent can read other runs'
+  workspaces. On 2026-12-16 a web continuation launched from the reference copied
+  the plan and tools another continuation had written. A run kept as a
+  calibration reference (`*-REF-*`) is therefore readable by a measured run of the
+  same case. `agent_hidden` only accepts paths under `benchmarks/<case>/`.
+- Continuation prompts written as for a chat fail unattended. "Wait for my OK"
+  cost 10 steps with no source change. "Images attached" and "the assets I left in
+  assets/hq/" pointed at files that were never there, so the model fell back to the
+  low-poly kit and the cars got worse. A queue of ten items finished in one step.
+  Put real files in the workspace or name their `/app` path, and pace one item
+  per step.
