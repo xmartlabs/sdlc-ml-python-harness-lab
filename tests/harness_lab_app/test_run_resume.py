@@ -216,6 +216,28 @@ def test_a_scratch_retry_after_a_continue_starts_at_step_one(lab):
     assert config.resume_from_step == 0 and config.resume is False
 
 
+def test_a_scratch_retry_of_a_continuation_starts_again_from_its_parent(lab):
+    run = lab.service.get_run("chess3d-v1-K-108")
+    run.parent_run_id = "chess3d-v1-K-100"
+    lab.session.add(run)
+    lab.session.commit()
+    lab.workspace.mkdir(parents=True)
+    (lab.workspace / "main.gd").write_text("# what the cut attempt left\n")
+
+    retried = lab.service.retry_run("chess3d-v1-K-108", "scratch")
+
+    # The attempt is gone; the task copies the parent's workspace back in, and
+    # the runner must keep that copy rather than reset it to the case starter.
+    assert not lab.workspace.exists()
+    assert "--resume" in retried.command and "--from-step" not in retried.command
+    config = lab.service.get_run_config(retried.run_config_id)
+    assert config.resume is True and config.resume_from_step == 0
+    events = lab.session.exec(
+        select(RunEvent).where(RunEvent.run_id == "chess3d-v1-K-108")
+    ).all()
+    assert any("starts again from run chess3d-v1-K-100" in e.message for e in events)
+
+
 def test_only_a_stopped_run_is_retried_by_the_new_modes(lab):
     lab.service.retry_run("chess3d-v1-K-108", "scratch")  # now pending
     with pytest.raises(RunRetryError, match="only a failed or cancelled"):

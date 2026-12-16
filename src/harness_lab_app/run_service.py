@@ -1853,9 +1853,15 @@ class RunService:
             self._guard_run_paths(run_dir, workspace)
             wipe_for_scratch(run_dir, workspace)
             self._clear_results(run_id)
-            config.resume = False
+            # A continuation's scratch is its parent's workspace, which the
+            # task copies back in before the runner starts. A fresh runner would
+            # wipe that copy down to the case's starter, and the agent would
+            # rebuild the game from nothing (seen 2026-12-15).
+            config.resume = run.parent_run_id is not None
             config.resume_from_step = 0
             message = "Run retried from scratch: the previous attempt was discarded"
+            if run.parent_run_id:
+                message += f"; it starts again from run {run.parent_run_id}"
         else:
             # Persist resume on the config: the Celery task rebuilds the command
             # from RunConfig at execution time, so the flag must survive there.

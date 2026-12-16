@@ -67,6 +67,10 @@ continuations.
 Retry is for a run the lab broke. Continue is for a run the agent finished, or
 got far enough into, and that you want to push further.
 
+**Retry from scratch** on a continuation starts again from its parent's
+workspace, never from the case's starter files. Before 2026-12-16 it started
+from the starter, and the agent rebuilt a whole game from one map file.
+
 ## What it costs you in measurement
 
 A continuation is a human intervention. Somebody read the workspace and wrote
