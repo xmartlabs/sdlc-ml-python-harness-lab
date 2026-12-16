@@ -18,6 +18,7 @@ import {
   IconLaptop,
   IconList,
   IconPuzzle,
+  IconSearch,
   IconSettings,
   IconStar,
   IconTrendUp
@@ -46,6 +47,7 @@ const MESSAGES = defineMessages({
       skills: "Skills",
       benchmarks: "Benchmarks",
       local: "Local model",
+      repo: "Repo check",
       adhoc: "Ad hoc tasks",
       results: "Results",
       metrics: "Metrics",
@@ -72,6 +74,7 @@ const MESSAGES = defineMessages({
       skills: "Skills",
       benchmarks: "Benchmarks",
       local: "Modelo local",
+      repo: "Chequeo de repo",
       adhoc: "Tareas ad hoc",
       results: "Resultados",
       metrics: "Métricas",
@@ -160,6 +163,14 @@ const NAV_GROUPS: NavGroup[] = [
         label: "local",
         icon: IconLaptop,
         owns: ["/local/"]
+      },
+      {
+        // The harness checkup of a repository (ADR-0115): what to improve in
+        // its rules, skills and hooks, decided by code before any run.
+        to: "/evaluate/checkup",
+        label: "repo",
+        icon: IconSearch,
+        owns: ["/evaluate/checkup"]
       },
       {
         to: "/adhoc",

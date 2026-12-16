@@ -170,7 +170,7 @@ once, cheaply, and names the phase that failed (provision / setup / validate).
 
 ### Deterministic harness checks — in the audit and from the terminal
 
-Every repository audit runs eight checks that code can decide without a model
+Every repository audit runs ten checks that code can decide without a model
 ([ADR-0065](adr/0065-the-audit-decides-what-code-can-decide.md)): whether the
 verification target can fail, whether it rewrites the tree, whether any hook can block,
 how long the always-loaded rules file is, whether skills have a name and description,
@@ -187,6 +187,18 @@ make harness-check REPO=../my-project REF=main # or any ref
 
 It exits 1 when a check fails, so it can also gate a CI job. A check with nothing to
 look at reports **N/A**, not a pass.
+
+Two of the ten were added with the repo check
+([ADR-0115](adr/0115-a-repository-checkup-comes-before-the-audits-decisions.md)):
+whether a committed permission rule lets the agent run any shell command without
+asking, and whether a credential sits in a harness file. The second one names the file
+and the kind of credential, never the value.
+
+Each finding also prints its **kind**: a *safe fix* (hygiene, no decision needed),
+*measure first* (it changes what the agent reads) or a *team decision* (it changes what
+stops the agent or what it may do). The **Repo check** page shows the same findings in
+plain words, ordered for what you want to optimize. See the
+[web UI guide](guide-web-ui.md#repo-check).
 
 ## 2. Point a case at it
 

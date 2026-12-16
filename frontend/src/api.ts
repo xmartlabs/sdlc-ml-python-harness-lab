@@ -1,5 +1,9 @@
 import type {
   ActivityReport,
+  Checkup,
+  CheckupAnswer,
+  CheckupExport,
+  CheckupObjective,
   LibraryExport,
   LibraryItem,
   AdhocApplyCheck,
@@ -629,6 +633,39 @@ export const api = {
     request<ScoreRecord[]>(`/api/runs/${runId}/scores`),
   evaluateRunScores: (runId: string) =>
     request<ScoreRecord[]>(`/api/runs/${runId}/scores`, { method: "POST" }),
+  /** The harness checkup of a repository (ADR-0115): decided by code, no model. */
+  getCheckup: (targetId: string, objectives: CheckupObjective[], lang: string) =>
+    request<Checkup>(
+      `/api/targets/${targetId}/checkup?objectives=${objectives.join(",")}&lang=${lang}`
+    ),
+  exportCheckup: (
+    targetId: string,
+    payload: {
+      finding_ids: string[];
+      objectives: CheckupObjective[];
+      hide_terms: string[];
+      lang: string;
+    }
+  ) =>
+    request<CheckupExport>(`/api/targets/${targetId}/checkup/export`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  askCheckup: (
+    targetId: string,
+    payload: {
+      question: string;
+      context: string;
+      objectives: CheckupObjective[];
+      finding_id: string;
+      model: string;
+      lang: string;
+    }
+  ) =>
+    request<CheckupAnswer>(`/api/targets/${targetId}/checkup/ask`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   listTargets: (includeArchived = false) =>
     request<TargetRecord[]>(
       `/api/targets?include_archived=${includeArchived ? "true" : "false"}`

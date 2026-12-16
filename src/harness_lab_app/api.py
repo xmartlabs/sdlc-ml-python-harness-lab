@@ -67,6 +67,7 @@ from harness_lab_app.celery_app import (
     enqueue_validation,
 )
 from harness_lab_app.checkout_service import CheckoutError
+from harness_lab_app.checkup_api import checkup_router
 from harness_lab_app.compare_audit_service import (
     MAX_RUNS,
     MIN_RUNS,
@@ -507,6 +508,7 @@ def create_app() -> FastAPI:
     app.include_router(adhoc_router)
     app.include_router(activity_router)
     app.include_router(library_router)
+    app.include_router(checkup_router)
     app.include_router(racing_router)
     app.include_router(racing_evidence_router)
     app.include_router(comparison_router)

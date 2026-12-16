@@ -13,7 +13,7 @@ const MESSAGES = defineMessages<{
     title: "Your repo",
     lede: "Start with the 30-second check. If you want more, audit it and take home what it is missing.",
     flow: [
-      { title: "Check", detail: "eight checks, no stack, no cost" },
+      { title: "Check", detail: "ten checks, no stack, no cost" },
       { title: "Audit", detail: "your clone, one pinned commit" },
       { title: "Measure", detail: "one case that passes" },
       { title: "Take it home", detail: "the harness or one skill" }
@@ -21,7 +21,7 @@ const MESSAGES = defineMessages<{
     items: [
       {
         title: "Check a harness in 30 seconds",
-        body: "Eight checks decided by code, not a model. One fix per finding.",
+        body: "Ten checks decided by code, not a model. One fix per finding.",
         status: ["cli"],
         command: "make harness-check REPO=../your-project"
       },
@@ -55,7 +55,7 @@ const MESSAGES = defineMessages<{
     title: "Tu repo",
     lede: "Empezá por el chequeo de 30 segundos. Si querés más, auditalo y llevate lo que le falta.",
     flow: [
-      { title: "Chequeá", detail: "ocho chequeos, sin stack ni costo" },
+      { title: "Chequeá", detail: "diez chequeos, sin stack ni costo" },
       { title: "Auditá", detail: "tu clon, un commit fijado" },
       { title: "Medí", detail: "un caso que pase" },
       { title: "Llevátelo", detail: "el arnés o una skill" }
@@ -63,7 +63,7 @@ const MESSAGES = defineMessages<{
     items: [
       {
         title: "Revisá el arnés en 30 segundos",
-        body: "Ocho chequeos que decide el código, no un modelo. Una corrección por hallazgo.",
+        body: "Diez chequeos que decide el código, no un modelo. Una corrección por hallazgo.",
         status: ["cli"],
         command: "make harness-check REPO=../tu-proyecto"
       },

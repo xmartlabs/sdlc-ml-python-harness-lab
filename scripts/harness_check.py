@@ -24,11 +24,19 @@ from harness_lab_app.harness_checks import (
     run_checks,
     summarize_checks,
 )
+from harness_lab_app.harness_checkup import MEASURE, SAFE, TEAM, kind_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 _ICON = {FAIL: "✗ FAIL", WARN: "! WARN", PASS: "✓ PASS", NOT_APPLICABLE: "· N/A "}
+# What fixing a finding changes (ADR-0115), so the reader knows which ones need
+# no decision, which to measure first and which are the team's call.
+_KIND = {
+    SAFE: "safe fix",
+    MEASURE: "measure first (it changes what the agent reads)",
+    TEAM: "team decision (it changes what stops the agent or what it may do)",
+}
 
 
 def tree(repo: Path, ref: str) -> tuple[list[str], Callable[[str], str]]:
@@ -66,6 +74,7 @@ def render(repo: Path, ref: str, checks: list[dict]) -> str:
         lines.append(f"         {row['evidence']}")
         if row["fix"]:
             lines.append(f"   fix → {row['fix']}")
+            lines.append(f"  kind → {_KIND[kind_of(row['id'], row['status'])]}")
         lines.append("")
     return "\n".join(lines)
 

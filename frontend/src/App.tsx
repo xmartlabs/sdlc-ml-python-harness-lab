@@ -12,6 +12,7 @@ import { Layout } from "./components/Layout";
 import { RunDetailRoute } from "./components/RunDetailRoute";
 import { defineMessages, useMessages } from "./i18n";
 import { Audit } from "./pages/Audit";
+import { Checkup } from "./pages/Checkup";
 import { Cases } from "./pages/Cases";
 import { Compare } from "./pages/Compare";
 import { Experiments } from "./pages/Experiments";
@@ -384,6 +385,8 @@ export default function App() {
         <Route element={<FlowPage />} path="/flows/:flow" />
         <Route element={<NewEvaluation />} path="/evaluate/new" />
         <Route element={<Audit />} path="/evaluate/audit" />
+        <Route element={<Checkup />} path="/evaluate/checkup" />
+        <Route element={<Checkup />} path="/evaluate/checkup/:targetId" />
         <Route element={<SubjectValidation />} path="/evaluate/subject" />
         <Route element={<HarnessByModel />} path="/evaluate/harness-by-model" />
         <Route element={<CompareModels />} path="/evaluate/compare-models" />

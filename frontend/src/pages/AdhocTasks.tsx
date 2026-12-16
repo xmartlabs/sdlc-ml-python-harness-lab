@@ -245,13 +245,16 @@ export function AdhocTasks() {
   // preselected. Only an answer the chooser can read is carried.
   const [params] = useSearchParams();
   const carriedArm = params.get("arm") ?? "";
-  const [showForm, setShowForm] = useState(Boolean(carriedArm));
+  // `?title=&prompt=` (Repo check → "Apply to my copy", ADR-0115): open the
+  // form with the fixes already written; the operator still picks the folder.
+  const carriedPrompt = params.get("prompt") ?? "";
+  const [showForm, setShowForm] = useState(Boolean(carriedArm || carriedPrompt));
   const [listing, setListing] = useState<LocalSourceListing | null>(null);
   const [source, setSource] = useState<AdhocSource | null>(null);
   const [busy, setBusy] = useState("");
 
-  const [title, setTitle] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [title, setTitle] = useState(carriedPrompt ? (params.get("title") ?? "") : "");
+  const [prompt, setPrompt] = useState(carriedPrompt);
   const [setupText, setSetupText] = useState("");
   const [validationText, setValidationText] = useState("");
   const [kind, setKind] = useState<"free" | "review">("free");
