@@ -185,6 +185,17 @@ export type RunContext = {
   interview?: boolean;
 };
 
+/** What a run was told (the run page's Prompt tab). */
+export type RunPrompts = {
+  /** A continuation's instruction as the operator typed it; "" otherwise. */
+  continuation_prompt: string;
+  /** What the agent received at step 1, as the runner wrote it to prompt.md. */
+  prompt: string;
+  prompt_truncated: boolean;
+  /** Each later step's message, in step order. */
+  steps: { step: number; prompt: string; truncated: boolean }[];
+};
+
 /** One accepted ask of a graded patient interview, with the simulator's reply. */
 export type InterviewTurn = {
   topic: string;

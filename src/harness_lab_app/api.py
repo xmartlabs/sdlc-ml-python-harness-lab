@@ -3261,6 +3261,23 @@ def create_app() -> FastAPI:
             is not None,
         }
 
+    @app.get("/api/runs/{run_id}/prompts")
+    def get_run_prompts(run_id: str, session: Session = Depends(get_session)):
+        """What the run was told: a continuation's instruction as typed, the
+        prompt the agent received at step 1, and each later step's message."""
+        from harness_lab_app.run_prompts import run_prompts
+
+        service = RunService(session)
+        try:
+            run = service.get_run(run_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        config = service.get_run_config(run.run_config_id)
+        return run_prompts(
+            get_settings().data_runs_dir / run.run_id,
+            config.continuation_prompt or "",
+        )
+
     @app.get("/api/runs/{run_id}/interview")
     def get_interview(run_id: str, session: Session = Depends(get_session)):
         """The graded patient interview: each ask with the simulator's reply,

@@ -107,6 +107,7 @@ import type {
   RunContext,
   RacingReplayRecord,
   InterviewRecord,
+  RunPrompts,
   RunEventRecord,
   RetryMode,
   RetryOptions,
@@ -407,6 +408,7 @@ export const api = {
   getRacingReplay: (runId: string) =>
     request<RacingReplayRecord>(`/api/runs/${runId}/racing-replay`),
   getInterview: (runId: string) => request<InterviewRecord>(`/api/runs/${runId}/interview`),
+  getRunPrompts: (runId: string) => request<RunPrompts>(`/api/runs/${runId}/prompts`),
   getAttention: () => request<AttentionFeed>("/api/attention"),
   getEvidenceSummary: () => request<EvidenceSummary>("/api/evidence-summary"),
   listExperiments: () => request<ExperimentRecord[]>("/api/experiments"),
