@@ -688,7 +688,9 @@ The line is the ~2,500-token threshold of the instruction-budget check.
 
 **Private context and terms to hide.** What you write about the repository is sent to
 the assistant's model with your question and nowhere else. It is kept in your browser.
-The terms you list are replaced with `[hidden]` in every issue.
+The terms you list are replaced with `[hidden]` in every issue. They apply to the issue
+only: the assistant is sent the repository's name and text as they are, with
+credentials masked.
 
 **Ask the assistant.** It sees the findings, the opening of the rules files and your
 context. It explains, and may suggest findings to mark or objectives to choose, which

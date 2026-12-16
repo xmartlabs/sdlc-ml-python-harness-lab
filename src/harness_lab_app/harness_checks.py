@@ -877,6 +877,45 @@ _INLINE_SECRETS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+# What documentation writes where a credential would go. The sanitizer masks
+# these like any other match; the secrets check does not count them, or a
+# vendored skill that shows `postgresql://user:pass@localhost/app` would tell a
+# team to rotate a credential that was never one.
+# A name in capitals (`ACCESS_TOKEN_HERE`) stands for a value, it is not one.
+_PLACEHOLDER_NAME = re.compile(r"^[A-Z]+(?:_[A-Z]+)+$")
+_EXAMPLE_PASSWORD = re.compile(r"^(pass|password|passwd|pwd|secret)$", re.IGNORECASE)
+# Loopback, plus the names RFC 2606 and RFC 6761 reserve for examples and tests.
+_EXAMPLE_HOST = re.compile(
+    r"^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|host\.docker\.internal"
+    r"|(?:[\w-]+\.)*example\.(?:com|org|net)"
+    r"|[\w.-]+\.(?:example|test|invalid|localhost))$",
+    re.IGNORECASE,
+)
+_URL_HOST = re.compile(r"\[[^\]\s]+\]|[^\s/:?#\"'`<>)\]]+")
+
+
+def _is_example(kind: str, match: str, after: str) -> bool:
+    """Whether an inline match is a documentation sample, not a credential.
+
+    ``after`` is the text that follows the match: a URL's host comes after the
+    ``user:password@`` the pattern stops at.
+    """
+    if kind == "authorization_header":
+        token = match.split(None, 1)[1]
+        return bool(_PLACEHOLDER_VALUE.match(token) or _PLACEHOLDER_NAME.match(token))
+    if kind == "url_credentials":
+        password = match[:-1].rsplit(":", 1)[1]
+        host = _URL_HOST.match(after)
+        return bool(
+            _PLACEHOLDER_VALUE.match(password)
+            or _EXAMPLE_PASSWORD.match(password)
+            or (host and _EXAMPLE_HOST.match(host.group(0)))
+        )
+    if kind == "webhook_url":
+        return bool(_PLACEHOLDER_VALUE.match(match.rstrip("/").rsplit("/", 1)[1]))
+    return False
+
+
 def _looks_secret(value: str) -> bool:
     value = value.strip().strip("\"'").strip()
     return (
@@ -889,26 +928,34 @@ def _looks_secret(value: str) -> bool:
     )
 
 
-def secret_spans(text: str) -> list[tuple[str, str]]:
-    """``(kind, exact text)`` of everything in ``text`` that reads as a credential.
-
-    The one definition the secrets check and the public sanitizer share, so what
-    the check reports is what an issue masks.
-    """
-    spans: list[tuple[str, str]] = []
+def _credential_matches(text: str) -> list[tuple[str, str, bool]]:
+    """``(kind, exact text, is a documentation sample)`` for every match."""
+    found: list[tuple[str, str, bool]] = []
     for finding in scan_secrets(text):
         if finding.kind in _HARD_SECRET_KINDS:
-            spans.append((finding.kind, finding.match))
+            found.append((finding.kind, finding.match, False))
         elif finding.kind == "env_secret_assignment":
             value = finding.match.split("=", 1)[1]
             if _looks_secret(value):
-                spans.append((finding.kind, value.strip()))
+                found.append((finding.kind, value.strip(), False))
     for match in _QUOTED_SECRET.finditer(text):
         if _looks_secret(match.group(2)):
-            spans.append(("named_secret_value", match.group(2)))
+            found.append(("named_secret_value", match.group(2), False))
     for kind, pattern in _INLINE_SECRETS:
-        spans.extend((kind, match.group(0)) for match in pattern.finditer(text))
-    return spans
+        for match in pattern.finditer(text):
+            sample = _is_example(kind, match.group(0), text[match.end() :])
+            found.append((kind, match.group(0), sample))
+    return found
+
+
+def secret_spans(text: str) -> list[tuple[str, str]]:
+    """``(kind, exact text)`` of everything in ``text`` shaped like a credential.
+
+    The one definition the secrets check and the public sanitizer share, so what
+    the check reports is always masked in an issue. The sanitizer masks every
+    span, documentation samples included; the check counts only the others.
+    """
+    return [(kind, match) for kind, match, _sample in _credential_matches(text)]
 
 
 _HARNESS_CONFIG_FILES = (".claude/settings.local.json", ".mcp.json", _CODEX_CONFIG)
@@ -929,7 +976,9 @@ def _harness_files(paths: list[str]) -> list[str]:
 
 
 def _secret_kinds(text: str) -> list[str]:
-    return sorted({kind for kind, _match in secret_spans(text)})
+    return sorted(
+        {kind for kind, _match, sample in _credential_matches(text) if not sample}
+    )
 
 
 def check_harness_secrets(paths: list[str], read: Read) -> dict[str, Any]:

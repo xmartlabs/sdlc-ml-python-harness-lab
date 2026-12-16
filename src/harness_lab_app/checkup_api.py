@@ -274,8 +274,12 @@ def ask_prompt(
     parts.append(f"Question: {data.question.strip()}")
     system = _ASK_SYSTEM.format(language=_LANGUAGE_NAME.get(data.lang, "English"))
     # Credentials are masked before anything is sent: a key in a rules file or
-    # in a hook's command is not the model's to read.
-    return system, redact("\n\n".join(parts))
+    # in a hook's command is not the model's to read. The checkup's own
+    # definition goes first (webhooks, a password inside a URL, quoted secrets,
+    # opaque strings), then the trace redaction, which is blunter about
+    # `NAME_TOKEN=value` lines.
+    masked, _count = harness_checkup.mask_credentials("\n\n".join(parts))
+    return system, redact(masked)
 
 
 def parse_answer(raw: str, known_findings: set[str]) -> dict[str, Any]:

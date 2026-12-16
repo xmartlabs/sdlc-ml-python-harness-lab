@@ -80,6 +80,14 @@ descriptions of the skills for a runtime that lists them.
   hooks, agents, commands, settings or `.mcp.json`. The evidence names the file and
   the kind of credential, never the value. Placeholders (`TOKEN=<your token>`),
   variables (`KEY=$KEY`) and code (`API_KEY = os.environ.get(...)`) are not findings.
+  - A documentation sample is not a finding either: a password on loopback or on a
+    reserved example domain (`postgresql://user:pass@localhost/app`), a placeholder
+    where the password goes, a header whose token is a name
+    (`Bearer YOUR_ACCESS_TOKEN`), a webhook that ends in `XXXX`. Vendored skills carry
+    these, and a check that told a team to rotate one would not be believed the next
+    time.
+  - The sanitizer below does not make that distinction. It masks samples too, so a
+    wrong guess about what is a sample cannot put a credential in an issue.
 
 **The outputs act on what the operator marked.**
 
@@ -93,6 +101,8 @@ descriptions of the skills for a runtime that lists them.
     value, authorization headers, webhook URLs and passwords inside a URL. A long
     opaque string that no pattern named is masked too. This matters because a check's
     evidence quotes the repository, and a hook's command can carry a token.
+  - Credentials are masked before the operator's terms. A mask cuts a pattern: a term
+    that sits inside a token would leave the rest of the token unrecognized.
   - A finding about a credential never goes into an issue, and the issue does not say
     that one exists. The page tells the operator how many were left out.
 - **A prompt for the team's own agent**, to paste into Claude Code, Codex or OpenCode
@@ -109,8 +119,12 @@ descriptions of the skills for a runtime that lists them.
 - That context is sent to the model for one answer. The call is not traced, because a
   trace would keep the context in the observability store. The lab keeps it in the
   browser only, and it is not an input of the issue or the prompt.
-- Credentials are masked in everything sent to the model, and the repository's text is
-  marked as data, not instructions.
+- Credentials are masked in everything sent to the model, by the same definition the
+  issue uses (`harness_checkup.mask_credentials`), and the repository's text is marked
+  as data, not instructions.
+- The operator's terms to hide apply to the issue only. The assistant is sent the
+  repository's name and text as they are, credentials aside: its job is to reason
+  about that repository, and the operator's own context names the client anyway.
 - Its suggestions (findings to mark, objectives to choose) are kept only when they name
   something that exists, and they apply only when the operator presses a button.
 - The model is chosen per question, defaulting to `AUDITOR_MODEL`.

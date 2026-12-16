@@ -769,14 +769,38 @@ _GITHUB_REMOTE = re.compile(
 )
 
 
+def mask_credentials(text: str) -> tuple[str, int]:
+    """``text`` with every credential replaced, and how many were.
+
+    One definition for whatever leaves the lab, an issue or the assistant's
+    prompt: the spans the secrets check knows (`harness_checks.secret_spans`),
+    longest first so a key inside a longer match is masked once and whole, then
+    any long opaque string no pattern named, which is more likely a key than
+    prose.
+    """
+    masked = 0
+    spans = sorted(set(secret_spans(text)), key=lambda item: len(item[1]), reverse=True)
+    for _kind, match in spans:
+        occurrences = text.count(match)
+        if occurrences:
+            text = text.replace(match, _CREDENTIAL_MASK)
+            masked += occurrences
+    text, opaque = _OPAQUE.subn(_CREDENTIAL_MASK, text)
+    return text, masked + opaque
+
+
 def sanitize_public(
     text: str, hide_terms: list[str] | None = None, hosts: list[str] | None = None
 ) -> tuple[str, dict[str, int]]:
     """``text`` safe to paste outside the lab, and what was taken out of it.
 
-    Masks, in this order: the operator's own terms (a client or product name),
-    the lab's hosts, then everything the public-issue scanner knows (key
-    material, home paths, private addresses).
+    Masks, in this order: credentials, the operator's own terms (a client or
+    product name), the lab's hosts, then home paths and private addresses.
+
+    Credentials go first because a mask cuts a pattern: a term that happens to
+    sit inside a token would turn `Bearer <token>` into `Bearer [hidden]<rest>`,
+    which no credential pattern matches any more. Commit ids in the issue are
+    shortened before they get here, so they are not taken for opaque keys.
     """
     removed: dict[str, int] = {}
 
@@ -784,6 +808,8 @@ def sanitize_public(
         if number:
             removed[kind] = removed.get(kind, 0) + number
 
+    text, number = mask_credentials(text)
+    count("credential", number)
     for term in sorted({t.strip() for t in hide_terms or []}, key=len, reverse=True):
         if len(term) < _MIN_TERM_CHARS:
             continue
@@ -794,14 +820,6 @@ def sanitize_public(
             continue
         text, number = re.subn(re.escape(host), "[lab host]", text, flags=re.IGNORECASE)
         count("lab_host", number)
-    # Credentials first, by the same definition the secrets check uses, longest
-    # first so a key inside a longer match is masked once, whole.
-    spans = sorted(set(secret_spans(text)), key=lambda item: len(item[1]), reverse=True)
-    for _kind, match in spans:
-        occurrences = text.count(match)
-        if occurrences:
-            text = text.replace(match, _CREDENTIAL_MASK)
-            count("credential", occurrences)
     for finding in sorted(
         scan_secrets(text), key=lambda item: len(item.match), reverse=True
     ):
@@ -811,10 +829,6 @@ def sanitize_public(
         occurrences = text.count(finding.match)
         text = text.replace(finding.match, mask)
         count(finding.kind, occurrences)
-    # A long opaque string that no pattern named is still more likely a key
-    # than prose. Commit ids in the issue are shortened before they get here.
-    text, number = _OPAQUE.subn(_CREDENTIAL_MASK, text)
-    count("credential", number)
     return text, removed
 
 

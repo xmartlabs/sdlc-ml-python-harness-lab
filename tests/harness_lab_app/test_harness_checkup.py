@@ -551,10 +551,54 @@ def test_the_assistant_is_never_sent_a_credential_and_is_not_traced(
         "/api/targets/payments/checkup/ask",
         json={"question": "why?", "context": "Client: AcmePay."},
     )
-    assert BEARER.split()[1] not in seen["user"]
+    # The hook's command reaches the prompt as evidence, with both masked.
+    assert "curl -H" in seen["user"]
+    for leaked in (BEARER.split()[1], WEBHOOK, "hooks.slack.com/services/T0"):
+        assert leaked not in seen["user"]
     assert "Client: AcmePay." in seen["user"]
     # A trace would keep the private context in the observability store.
     assert "trace_kind" not in seen["kwargs"]
+
+
+def test_the_assistant_prompt_masks_what_the_trace_redaction_does_not_know():
+    # None of these is a shape `redaction.redact` masks.
+    password = "aaaabbbbccccdddd1111"
+    quoted = "eeeeffffgggghhhh2222"
+    opaque = "0123456789abcdef" * 2
+    rules = (
+        f"Deploy with https://deploy:{password}@git.acme.io/app.git\n"
+        f'Config: {{"API_KEY": "{quoted}"}}\n'
+        f"Session {opaque}\n"
+    )
+    _system, user = ask_prompt(
+        _checkup(), CheckupQuestion(question="why?"), name="x", rules=rules
+    )
+    for leaked in (password, quoted, opaque):
+        assert leaked not in user
+    assert "git.acme.io/app.git" in user
+
+
+def test_a_hidden_term_inside_a_token_does_not_let_the_rest_of_it_through():
+    # "mnop" sits inside the token. Replaced first, it would leave
+    # `Bearer abcdefghijkl[hidden]qrstuvwx`, which no credential pattern matches.
+    token = BEARER.split()[1]
+    clean, removed = sanitize_public(f"curl -H 'Authorization: {BEARER}'", ["mnop"])
+    for piece in (token, token[:12], token[-8:]):
+        assert piece not in clean
+    assert removed == {"credential": 1}
+    files = {**REPO, ".claude/settings.json": LEAKY_HOOK}
+    checkup = _checkup(files)
+    issue = render_issue(
+        checkup,
+        [item["id"] for item in checkup["findings"]],
+        name="x",
+        commit="abc",
+        repository_url="https://github.com/acme/x",
+        hide_terms=["mnop", "services"],
+    )
+    for piece in (token[:12], token[-8:], "T00000000", "a" * 24):
+        assert piece not in issue["body"]
+        assert piece not in issue["url"]
 
 
 def test_a_pure_improvement_outranks_a_tension_and_a_worsening_comes_last():

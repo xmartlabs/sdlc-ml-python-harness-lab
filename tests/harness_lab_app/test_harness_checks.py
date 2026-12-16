@@ -16,6 +16,7 @@ from harness_lab_app.harness_checks import (
     PASS,
     WARN,
     run_checks,
+    secret_spans,
     summarize_checks,
 )
 
@@ -532,9 +533,49 @@ def test_a_token_in_a_header_or_a_webhook_url_is_a_credential():
     for text in (
         "Authorization: Bearer abcdefghijklmnopqrstuvwx",
         "notify https://hooks.slack.com/services/T000/B000/abcdefghijkl",
-        "git clone https://deploy:s3cr3tpass@git.example.com/app.git",
+        "git clone https://deploy:s3cr3tpass@git.acme.io/app.git",
     ):
         assert _check({"AGENTS.md": text}, "harness_secrets")["status"] == FAIL, text
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        # A vendored skill's connection string: a sample password on loopback.
+        'checkpointer = "postgresql://user:pass@localhost/langgraph"',
+        "DATABASE_URL: postgres://app:s3cr3tpass@127.0.0.1:5432/app",
+        "redis://cache:s3cr3tpass@host.docker.internal:6379",
+        # A reserved example domain, whatever the password looks like.
+        "git clone https://deploy:s3cr3tpass@git.example.com/app.git",
+        # A placeholder where the password goes, on a real-looking host.
+        "mongodb://admin:${MONGO_PASSWORD}@db.acme.io/app",
+        "mongodb://admin:<password>@db.acme.io/app",
+        "mongodb://admin:password@db.acme.io/app",
+        # A header whose token is a name, not a value.
+        "Authorization: Bearer YOUR_ACCESS_TOKEN",
+        "Authorization: Bearer GITHUB_ACCESS_TOKEN",
+        "Authorization: Bearer xxxxxxxxxxxxxxxxxxxx",
+        # The webhook sample from the vendor's own documentation.
+        "https://hooks.slack.com/services/T00000000/B00000000/" + "X" * 24,
+    ],
+)
+def test_a_documentation_sample_is_not_a_credential_to_rotate(sample):
+    skill = "---\nname: db\ndescription: Connect to the database.\n---\n" + sample
+    files = {".agents/skills/db/SKILL.md": skill, "AGENTS.md": sample}
+    assert _check(files, "harness_secrets")["status"] == PASS, sample
+    # The sanitizer keeps masking it: a sample costs nothing to hide, and a
+    # wrong guess here must not put a credential in an issue.
+    assert secret_spans(sample), sample
+
+
+def test_a_sample_next_to_a_real_credential_does_not_hide_it():
+    text = (
+        "Local: postgresql://user:pass@localhost/app\n"
+        "Prod: postgresql://svc:aaaabbbbccccdddd1111@db.acme.io/app\n"
+    )
+    row = _check({"AGENTS.md": text}, "harness_secrets")
+    assert row["status"] == FAIL
+    assert row["details"]["files"] == {"AGENTS.md": ["url_credentials"]}
 
 
 def test_a_codex_comment_is_not_a_setting():
