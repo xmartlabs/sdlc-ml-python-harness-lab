@@ -172,6 +172,9 @@ export type RunContext = {
   parent_run_id: string;
   // The command a case's game starts with (ADR-0078); "" when there is no game.
   play_command?: string;
+  // The page of a game built for the browser (ADR-0117); "" when there is none.
+  // A case declares this or play_command, never both.
+  play_web?: string;
   // How to play it (ADR-0078): the case's guide, and the keys the game really
   // bound to each action, read from the grader's harvest of its InputMap.
   play_guide?: { goal: string; controls: [string, string][]; tips: string[] } | Record<string, never>;
@@ -798,7 +801,7 @@ export type RunProgress = {
 
 export type SandboxRecord = {
   run_id: string;
-  kind: "terminal" | "desktop" | "play";
+  kind: "terminal" | "desktop" | "play" | "web";
   status: "starting" | "running" | "stopped" | "failed";
   container_name: string;
   host_port: number | null;

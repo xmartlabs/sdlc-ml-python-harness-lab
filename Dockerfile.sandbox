@@ -4,6 +4,8 @@
 #   terminal -> ttyd web shell on :7681 (headless: pytest, python, inspect)
 #   desktop  -> Xvfb + fluxbox + x11vnc + noVNC on :6080 (see a pygame window,
 #               or an HTML page in Chromium via `open-html index.html`)
+#   web      -> a static server for /work on :8080, so a game built for the
+#               browser is played in the operator's own browser (ADR-0117)
 # The worker mounts an ephemeral COPY of the run's workspace at /work, so
 # exploring/running the code never mutates the archived artifact.
 FROM python:3.11-slim
@@ -49,9 +51,13 @@ RUN pip install --no-cache-dir uv \
 
 COPY scripts/sandbox_entrypoint.sh /usr/local/bin/sandbox-entrypoint.sh
 COPY scripts/sandbox_open_html.sh /usr/local/bin/open-html
+# The same file the grader runs and the web case's starter ships: one policy
+# for play and for grading. Copied as it is, never edited here.
+COPY scripts/web_play_server.py /usr/local/bin/web-play-server
 RUN chmod +x /usr/local/bin/sandbox-entrypoint.sh /usr/local/bin/open-html \
+        /usr/local/bin/web-play-server \
     && ln -sf /usr/local/bin/open-html /usr/local/bin/xdg-open
 
 WORKDIR /work
-EXPOSE 7681 6080
+EXPOSE 7681 6080 8080
 ENTRYPOINT ["/usr/local/bin/sandbox-entrypoint.sh"]

@@ -2,6 +2,7 @@
 # Entrypoint for the sandbox image. MODE selects the interface:
 #   terminal -> ttyd web shell on :7681
 #   desktop  -> Xvfb + fluxbox + x11vnc + noVNC on :6080
+#   web      -> a static server for /work on :8080 (a browser game, ADR-0117)
 # With PLAY_COMMAND set (the "Play" sandbox, ADR-0078) the desktop also starts
 # the case's game, full-screen-ish, once the X server is up. The terminal stays
 # on the desktop underneath, so a person can relaunch or inspect it.
@@ -9,7 +10,13 @@ set -e
 MODE="${MODE:-terminal}"
 cd /work
 
-if [ "$MODE" = "desktop" ]; then
+if [ "$MODE" = "web" ]; then
+  # Serves the workspace copy and nothing else. The worker runs this container
+  # read-only, with no capabilities, and publishes the port on the host's
+  # loopback only; binding all interfaces here is what lets docker reach it.
+  # The isolation of the page is in the server's response headers.
+  exec python3 /usr/local/bin/web-play-server --root /work --host 0.0.0.0 --port 8080
+elif [ "$MODE" = "desktop" ]; then
   rm -f /tmp/.X0-lock
   # 1600x900: room for a game window at 1280x720 plus the desktop around it.
   Xvfb :0 -screen 0 1600x900x24 >/tmp/xvfb.log 2>&1 &

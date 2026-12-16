@@ -13,6 +13,9 @@ Three keys, authored in ``task.yaml`` and carried in ``Case.metadata_json``:
   and desktop), so a game can be *played*, not only graded.
 - ``play_command`` — what the desktop sandbox launches on start, so "Play" is
   one click and not a terminal the person has to know what to type into.
+- ``play_web`` — the page of a game built for the browser (ADR-0117). "Play"
+  then serves the workspace and opens that page; nothing is launched. A case
+  declares one kind of game or the other, never both.
 - ``agent_hidden`` — the case's own grading material (its grader, rubric and
   notes) masked out of the agent's container (ADR-0079). The validation lane
   still reads them.
@@ -44,6 +47,14 @@ _IMAGE_RE = re.compile(
 # authored in the corpus (reviewed like the validation commands), but a newline
 # would hide a second command from anyone reading it in the UI.
 _MAX_PLAY_COMMAND = 400
+
+# A web game's page is a path inside the workspace that ends up in a URL
+# (ADR-0117). Plain segments only: no `..`, no leading `/`, no backslash, no
+# query or fragment, nothing a URL would read as anything but a path.
+_PLAY_WEB_RE = re.compile(
+    r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+)
+_MAX_PLAY_WEB = 200
 
 
 class CaseProfileError(ValueError):
@@ -91,6 +102,24 @@ def play_command_for(case: Any) -> str:
     if "\n" in value or "\r" in value or len(value) > _MAX_PLAY_COMMAND:
         raise CaseProfileError(
             f"play_command must be one line of at most {_MAX_PLAY_COMMAND} characters."
+        )
+    return value
+
+
+def play_web_for(case: Any) -> str:
+    """The page the web sandbox opens, relative to the workspace, or ``""``."""
+    value = str(_meta(case).get("play_web") or "").strip()
+    if not value:
+        return ""
+    if (
+        len(value) > _MAX_PLAY_WEB
+        or not value.endswith(".html")
+        or not _PLAY_WEB_RE.match(value)
+    ):
+        raise CaseProfileError(
+            f"play_web '{value[:_MAX_PLAY_WEB]}' must be a relative path to an "
+            ".html page inside the workspace (letters, digits, '.', '_', '-' "
+            f"and '/', no '..', at most {_MAX_PLAY_WEB} characters)."
         )
     return value
 
@@ -184,6 +213,15 @@ def profile_from_task(raw: dict[str, Any]) -> dict[str, Any]:
     play = play_command_for(raw)
     if play:
         profile["play_command"] = play
+    web = play_web_for(raw)
+    if web:
+        if play:
+            # One Play tab, one way to start the game: a desktop that runs a
+            # command, or a page the browser opens.
+            raise CaseProfileError(
+                "A case declares play_command or play_web, not both."
+            )
+        profile["play_web"] = web
     guide = play_guide_for(raw)
     if guide:
         # Stored as the case wrote it: play_guide_for re-validates on read.
@@ -239,6 +277,7 @@ PROFILE_KEYS = (
     "runner_image",
     "sandbox_image",
     "play_command",
+    "play_web",
     "agent_hidden",
     "entry_point",
     "phase_budget_minutes",

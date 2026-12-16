@@ -896,12 +896,17 @@ export function RunDetail({
       ? requestedTab
       : "detail"
   );
+  // A case ships a game a desktop launches (play_command, ADR-0078) or a page
+  // the browser opens (play_web, ADR-0117). One Play tab for both; the page
+  // decides which sandbox kind it starts.
+  const hasGame = Boolean(runContext?.play_command || runContext?.play_web);
+  const playKind = runContext?.play_web ? "web" : "play";
   // `?tab=play` is only honoured once the run is known to ship a game: before
-  // its context loads, or on a run with no play_command, the Play tab does not
+  // its context loads, or on a run with no game, the Play tab does not
   // exist, and showing its panel would offer a Launch the worker must refuse.
   // `?tab=replay` likewise waits for a graded racing episode (ADR-0103).
   const shownTab =
-    (tab === "play" && !runContext?.play_command) ||
+    (tab === "play" && !hasGame) ||
     (tab === "replay" && !runContext?.racing_replay) ||
     (tab === "interview" && !runContext?.interview)
       ? "detail"
@@ -1532,14 +1537,14 @@ export function RunDetail({
         </p>
       </div>
       <div className="run-tabs">
-        {/* Play only when the case ships a game to start (ADR-0078); Replay
+        {/* Play only when the case ships a game (ADR-0078, ADR-0117); Replay
             only when the run has a graded racing episode (ADR-0103). */}
         {(
           [
             "detail",
             ...(runContext?.racing_replay ? (["replay"] as const) : []),
             ...(runContext?.interview ? (["interview"] as const) : []),
-            ...(runContext?.play_command ? (["play"] as const) : []),
+            ...(hasGame ? (["play"] as const) : []),
             "terminal",
             "desktop",
           ] as const
@@ -1562,7 +1567,11 @@ export function RunDetail({
       ) : null}
       {shownTab === "interview" ? <InterviewView runId={run.run_id} /> : null}
       {shownTab !== "detail" && shownTab !== "replay" && shownTab !== "interview" ? (
-        <SandboxPanel key={shownTab} kind={shownTab} runId={run.run_id} />
+        <SandboxPanel
+          key={shownTab}
+          kind={shownTab === "play" ? playKind : shownTab}
+          runId={run.run_id}
+        />
       ) : null}
       {shownTab === "detail" ? (
         <>

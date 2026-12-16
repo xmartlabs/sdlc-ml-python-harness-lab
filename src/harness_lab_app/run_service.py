@@ -89,6 +89,12 @@ RETRYABLE_STATES = frozenset({RunState.failed, RunState.cancelled})
 # final. `pending`/`running` are excluded because the workspace is still moving,
 # and `scoring`/`auditing` because those are transient post-processing steps
 # whose artifacts are not written yet.
+# The CLIs the runner can drive (`bench_run.py --harness`). A run recorded under
+# any other name was imported, not run, and a continuation must name one of these.
+RUNNABLE_HARNESSES = frozenset(
+    {"opencode", "claude", "codex", "gemini", "antigravity_cli"}
+)
+
 CONTINUABLE_STATES = frozenset(
     {
         RunState.completed,
@@ -1539,6 +1545,14 @@ class RunService:
 
         config = self.get_run_config(parent.run_config_id)
         new_harness = (harness or "").strip() or config.harness
+        if new_harness not in RUNNABLE_HARNESSES:
+            # An imported run (a case's calibration reference) has no CLI of
+            # its own to hand down: inheriting it would queue a run the runner
+            # refuses in its first second.
+            raise RunContinueError(
+                f"Run '{parent_run_id}' was imported, not run by an agent "
+                f"(harness '{config.harness}'). Pick the model that continues it."
+            )
         same_harness = new_harness == config.harness
         requested_model = (executor_model or "").strip()
         if same_harness:

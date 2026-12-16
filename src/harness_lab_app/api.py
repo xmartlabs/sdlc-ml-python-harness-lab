@@ -45,6 +45,7 @@ from harness_lab_app.case_profile import (
     CaseProfileError,
     play_command_for,
     play_guide_for,
+    play_web_for,
 )
 from harness_lab_app.case_service import (
     CaseExistsError,
@@ -227,6 +228,16 @@ def _safe_play_command(case: Any) -> str:
         return ""
 
 
+def _safe_play_web(case: Any) -> str:
+    """The page of the case's web game, or ``""`` — a bad one hides the Play tab."""
+    if case is None:
+        return ""
+    try:
+        return play_web_for(case)
+    except CaseProfileError:
+        return ""
+
+
 def _safe_play_guide(case: Any) -> dict[str, Any]:
     """The case's play guide, or ``{}`` — a malformed one only hides the guide."""
     if case is None:
@@ -241,8 +252,9 @@ def _bound_keys(run_dir: Path) -> dict[str, list[str]]:
     """The keys the run's game bound to each action, from its latest harvest.
 
     The grader reads the game's live ``InputMap`` (an agent may register keys in
-    code rather than in ``project.godot``) into ``logic.json``. The final
-    workspace's harvest is preferred; a run still going, or cut, falls back to
+    code rather than in ``project.godot``) into ``logic.json``. A web case's
+    grader writes the same file with the same ``action_keys`` map (ADR-0117).
+    The final workspace's harvest is preferred; a run still going, or cut, falls back to
     its newest graded step snapshot. Empty when nothing was harvested.
     """
     candidates = [run_dir / "workspace" / ".lab-grade" / "logic.json"]
@@ -3234,6 +3246,9 @@ def create_app() -> FastAPI:
             # A case that ships a game says how to start it (ADR-0078); the run
             # page then offers a Play tab that opens the game in a desktop.
             "play_command": _safe_play_command(case),
+            # A game built for the browser names its page instead (ADR-0117);
+            # the Play tab then serves the workspace and embeds that page.
+            "play_web": _safe_play_web(case),
             # What a person needs to play it: the case's guide, and the keys the
             # game really bound, read from the grader's harvest of its InputMap.
             "play_guide": _safe_play_guide(case),

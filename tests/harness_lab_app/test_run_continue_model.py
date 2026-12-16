@@ -196,3 +196,34 @@ def test_the_request_refuses_an_unknown_effort():
         RunContinueRequest(prompt="Go on.", executor_effort=" HIGH ").executor_effort
         == "high"
     )
+
+
+def _imported_parent(service: RunService) -> str:
+    """A run the lab did not run: a calibration reference imported by hand."""
+    parent = _finished_parent(service)
+    run = service.get_run(parent)
+    config = service.get_run_config(run.run_config_id)
+    config.harness = "reference"
+    config.executor_model = "reference-solution"
+    config.executor_effort = ""
+    service.session.add(config)
+    service.session.commit()
+    return parent
+
+
+def test_an_imported_run_cannot_hand_down_a_harness_it_does_not_have(service):
+    parent = _imported_parent(service)
+
+    with pytest.raises(run_service_module.RunContinueError, match="Pick the model"):
+        service.continue_run(parent, "Add missions.")
+
+
+def test_an_imported_run_continues_with_the_harness_the_operator_picks(service):
+    parent = _imported_parent(service)
+
+    child = service.continue_run(
+        parent, "Add missions.", harness="claude", executor_model="claude-sonnet-5-5"
+    )
+
+    config = service.get_run_config(child.run_config_id)
+    assert (config.harness, config.executor_model) == ("claude", "claude-sonnet-5-5")

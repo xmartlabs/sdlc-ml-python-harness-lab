@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import Empty, Queue
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
+from urllib.parse import quote
 
 from celery.signals import worker_ready
 from celery.worker.control import control_command
@@ -32,6 +33,7 @@ from harness_lab_app.case_profile import (
     CaseProfileError,
     agent_hidden_for,
     play_command_for,
+    play_web_for,
     run_timeout_for,
     runner_image_for,
     sandbox_image_for,
@@ -71,7 +73,7 @@ from harness_lab_app.phase_watch import (
 )
 from harness_lab_app.run_service import RunService, continuation_source_dir
 from harness_lab_app.runner_adapter import BenchRunAdapter
-from harness_lab_app.sandbox_service import SandboxService
+from harness_lab_app.sandbox_service import VALID_KINDS, SandboxService
 from harness_lab_app.schemas import RunConfigCreate
 from harness_lab_app.shared_tree import (
     LEASE_SECONDS,
@@ -94,8 +96,25 @@ SHARED_TREE_POLL_SECONDS = 15
 
 _AUDIT_TIMEOUT_SECONDS = 300
 # `play` is a desktop that starts the case's own game on boot (ADR-0078): the
-# same noVNC port, a different first window.
-_SANDBOX_PORTS = {"terminal": "7681/tcp", "desktop": "6080/tcp", "play": "6080/tcp"}
+# same noVNC port, a different first window. `web` is a static server for a
+# browser game (ADR-0117).
+_SANDBOX_PORTS = {
+    "terminal": "7681/tcp",
+    "desktop": "6080/tcp",
+    "play": "6080/tcp",
+    "web": "8080/tcp",
+}
+
+# The web sandbox serves files a model wrote to the operator's browser and does
+# nothing else, so it gets nothing else: no capability, no writable disk, no way
+# to gain privileges, and little memory. Its port is published on loopback only.
+_WEB_SANDBOX_HARDENING: dict[str, Any] = {
+    "read_only": True,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges"],
+    "mem_limit": "256m",
+    "pids_limit": 128,
+}
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -2801,8 +2820,16 @@ def _sandbox_container_name(run_id: str, kind: str) -> str:
     return f"harness-sandbox-{kind}-{safe}"
 
 
-def _sandbox_profile(run_id: str) -> tuple[str, str]:
-    """The run's case's sandbox image and play command (ADR-0078).
+class SandboxProfile(NamedTuple):
+    """What a run's case asks of its sandbox; empty strings mean "nothing"."""
+
+    image: str = ""
+    play_command: str = ""
+    play_web: str = ""
+
+
+def _sandbox_profile(run_id: str) -> SandboxProfile:
+    """The run's case's sandbox image and how its game starts (ADR-0078, 0117).
 
     Read from the database by the run's config, so the same run always opens
     in the image its case names now. Empty strings mean the shared image and
@@ -2814,32 +2841,38 @@ def _sandbox_profile(run_id: str) -> tuple[str, str]:
             config = service.get_run_config(service.get_run(run_id).run_config_id)
             case = CaseService(session).get_case(config.case_id)
         except ValueError:
-            return "", ""
-        return sandbox_image_for(case), play_command_for(case)
+            return SandboxProfile()
+        return SandboxProfile(
+            sandbox_image_for(case), play_command_for(case), play_web_for(case)
+        )
 
 
 def _launch_sandbox(
     client: Any,
     run_id: str,
     kind: str,
-    profile: tuple[str, str] = ("", ""),
+    profile: tuple[str, ...] = (),
 ) -> tuple[str, int, str]:
     """Copy the run's workspace and launch a sandbox container (worker-side).
 
     Returns (container_name, host_port, url). The bind mount uses the HOST path
     (docker-out-of-docker), and the port is docker-assigned then read back.
 
-    ``profile`` is the case's ``(sandbox_image, play_command)`` as
+    ``profile`` is the case's ``(sandbox_image, play_command, play_web)`` as
     :func:`_sandbox_profile` resolved it; empty strings mean the shared image
     and no game. Passed in rather than read here, so this stays a Docker-only
     function that needs no database (ADR-0078).
     """
     settings = get_settings()
-    image, play_command = profile
+    image, play_command, play_web = SandboxProfile(*profile)
     image = image or settings.sandbox_image
     if kind == "play" and not play_command:
         raise RuntimeError(
             "This case declares no play_command, so there is no game to launch."
+        )
+    if kind == "web" and not play_web:
+        raise RuntimeError(
+            "This case declares no play_web, so there is no page to serve."
         )
     host_repo_root = settings.host_repo_root or str(settings.repo_root)
     workspace = settings.data_runs_dir / run_id / "workspace"
@@ -2849,7 +2882,11 @@ def _launch_sandbox(
     sandbox_dir = settings.sandbox_dir(run_id, kind)
     if sandbox_dir.exists():
         shutil.rmtree(sandbox_dir)
-    shutil.copytree(workspace, sandbox_dir)
+    # A link in a workspace a model wrote may point at a file of the worker's.
+    # The other kinds copy what it points at, as they always have. The web copy
+    # is read by a page in a browser, so there a link stays a link, and the
+    # server refuses one that leaves the workspace (ADR-0117).
+    shutil.copytree(workspace, sandbox_dir, symlinks=kind == "web")
     host_sandbox = os.path.join(
         host_repo_root, "data", "runs", run_id, f"sandbox-{kind}"
     )
@@ -2863,18 +2900,27 @@ def _launch_sandbox(
     if kind == "play":
         # Launched by the entrypoint once the desktop is up (sandbox_entrypoint.sh).
         environment["PLAY_COMMAND"] = play_command
+    options: dict[str, Any] = {
+        "volumes": {host_sandbox: {"bind": "/work", "mode": "rw"}},
+        "ports": {port_key: None},
+    }
+    if kind == "web":
+        options = {
+            "volumes": {host_sandbox: {"bind": "/work", "mode": "ro"}},
+            "ports": {port_key: ("127.0.0.1", None)},
+            **_WEB_SANDBOX_HARDENING,
+        }
     container = client.containers.run(
         image=image,
         detach=True,
         name=name,
         environment=environment,
-        volumes={host_sandbox: {"bind": "/work", "mode": "rw"}},
-        ports={port_key: None},
         labels={
             "harness-lab.sandbox": run_id,
             "harness-lab.sandbox-kind": kind,
             SANDBOX_INSTANCE_LABEL: _lab_instance(),
         },
+        **options,
     )
     # The host port mapping may take a moment to appear; poll briefly.
     host_port = 0
@@ -2888,15 +2934,18 @@ def _launch_sandbox(
     if not host_port:
         raise RuntimeError("Sandbox container did not expose a host port")
 
-    path = (
-        "/vnc.html?autoconnect=1&resize=remote" if kind in ("desktop", "play") else "/"
-    )
+    if kind == "web":
+        path = "/" + quote(play_web)
+    elif kind in ("desktop", "play"):
+        path = "/vnc.html?autoconnect=1&resize=remote"
+    else:
+        path = "/"
     return name, host_port, f"http://localhost:{host_port}{path}"
 
 
 @celery_app.task(name="harness_lab_app.tasks.start_sandbox", acks_late=True)
 def start_sandbox(run_id: str, kind: str) -> None:
-    """Launch a validation sandbox (terminal/desktop) for a run (worker-side)."""
+    """Launch a sandbox of any kind for a run (worker-side)."""
     init_db()
     settings = get_settings()
     if settings.execution_backend != "docker":
@@ -2915,7 +2964,7 @@ def start_sandbox(run_id: str, kind: str) -> None:
         except CaseProfileError as exc:
             service.mark_error(run_id, kind, str(exc))
             return
-        image = profile[0] or settings.sandbox_image
+        image = profile.image or settings.sandbox_image
         try:
             client.images.get(image)
         except Exception:
@@ -3045,7 +3094,7 @@ def cleanup_run_container(run_id: str) -> None:
     client = docker.from_env()
     _stop_orphan_container(client, run_id)
     # Also tear down any validation sandboxes the run left running.
-    for kind in ("terminal", "desktop", "play"):
+    for kind in VALID_KINDS:
         with contextlib.suppress(Exception):
             container = client.containers.get(_sandbox_container_name(run_id, kind))
             with contextlib.suppress(Exception):

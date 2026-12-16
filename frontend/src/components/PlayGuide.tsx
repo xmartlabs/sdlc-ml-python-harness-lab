@@ -1,7 +1,8 @@
 import { defineMessages, useMessages } from "../i18n";
 import type { RunContext } from "../types";
 
-// How to play the game a run built, shown above the Play desktop (ADR-0078).
+// How to play the game a run built, shown above the Play desktop (ADR-0078)
+// or above the page of a game built for the browser (ADR-0117).
 // Two sources, kept apart on purpose: the case's guide says what the contract
 // asked for; the keys come from the game itself (the grader reads its live
 // InputMap), so a game that bound different keys is shown as it really is.
@@ -19,7 +20,13 @@ const MESSAGES = defineMessages({
       "Click once inside the game window before using the keyboard — the browser has to give it focus.",
       "If the game closes, a window shows why; the terminal underneath can relaunch it."
     ],
-    cpu: "It renders on the CPU (no GPU in the container): playable, but heavy scenes are slower than on a real machine."
+    startStepsWeb: [
+      "Press Launch below: the lab serves a copy of this run's files and the game opens here, in the page.",
+      "Click once inside the game before using the keyboard — the browser has to give it focus.",
+      "To play it larger, open it in a new tab. Stop and Launch again to reload it from scratch."
+    ],
+    cpu: "It renders on the CPU (no GPU in the container): playable, but heavy scenes are slower than on a real machine.",
+    web: "It runs in your own browser, on your machine's graphics. The page is isolated, so it keeps no saved game."
   },
   es: {
     title: "Cómo jugar",
@@ -33,7 +40,13 @@ const MESSAGES = defineMessages({
       "Hacé un clic dentro de la ventana del juego antes de usar el teclado: el navegador tiene que darle el foco.",
       "Si el juego se cierra, una ventana muestra por qué; la terminal de abajo lo puede relanzar."
     ],
-    cpu: "Se renderiza en la CPU (el contenedor no tiene GPU): se puede jugar, pero las escenas pesadas van más lentas que en una máquina real."
+    startStepsWeb: [
+      "Tocá Lanzar abajo: el lab sirve una copia de los archivos de esta corrida y el juego se abre acá, en la página.",
+      "Hacé un clic dentro del juego antes de usar el teclado: el navegador tiene que darle el foco.",
+      "Para jugarlo más grande, abrilo en una pestaña nueva. Detener y Lanzar de nuevo lo recarga desde cero."
+    ],
+    cpu: "Se renderiza en la CPU (el contenedor no tiene GPU): se puede jugar, pero las escenas pesadas van más lentas que en una máquina real.",
+    web: "Corre en tu propio navegador, con los gráficos de tu máquina. La página está aislada, así que no guarda la partida."
   }
 });
 
@@ -56,6 +69,8 @@ export function PlayGuide({ context }: { context: RunContext }) {
   const guide = context.play_guide && "goal" in context.play_guide ? context.play_guide : null;
   const bound = context.bound_keys ?? {};
   const actions = Object.keys(bound).sort();
+  // A web game runs in this browser, not on a desktop in a container.
+  const web = Boolean(context.play_web);
   return (
     <section className="play-guide" aria-label={m.title}>
       <div className="play-guide-main">
@@ -82,7 +97,7 @@ export function PlayGuide({ context }: { context: RunContext }) {
       <div className="play-guide-side">
         <h4>{m.start}</h4>
         <ol>
-          {m.startSteps.map((step) => (
+          {(web ? m.startStepsWeb : m.startSteps).map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
@@ -107,7 +122,7 @@ export function PlayGuide({ context }: { context: RunContext }) {
             </dl>
           </>
         ) : null}
-        <p className="muted small">{m.cpu}</p>
+        <p className="muted small">{web ? m.web : m.cpu}</p>
       </div>
     </section>
   );

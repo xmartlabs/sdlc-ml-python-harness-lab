@@ -145,6 +145,9 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0113 — A continuation may hand the workspace to another harness](0113-a-continuation-may-hand-the-workspace-to-another-harness.md)
 - [0114 — A host helper opens a library export in a terminal](0114-a-host-helper-opens-an-export-in-a-terminal.md)
 - [0115 — A repository checkup comes before the audit's decisions](0115-a-repository-checkup-comes-before-the-audits-decisions.md)
+- [0116 — A 3D game case can be built for the browser](0116-a-3d-game-case-can-be-built-for-the-browser.md)
+- [0117 — A browser game is played in a page with no origin](0117-a-browser-game-is-played-in-a-page-with-no-origin.md)
+- [0118 — Godot is graded on Compatibility; Forward+ is for stills and movies](0118-godot-is-graded-on-compatibility-and-forward-plus-is-for-stills-and-movies.md)
 
 ## Why ADRs exist
 

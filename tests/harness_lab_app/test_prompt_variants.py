@@ -111,6 +111,8 @@ GRADED_CONTRACT = {
     "chess3d-v1": ("perft", "castling", "status_label"),
     "racing3d-v1": ("checkpoint_order", "lap_counts", "rivals_finish_heldout"),
     "opencity3d-v1": ("building_count", "minimap", "attribution"),
+    # The browser sibling: the same scene contract, on a WebGL renderer.
+    "opencity-web-v1": ("minimap", "attribution", "renderer"),
     # The review contract: the file, the verdict, the precision floor, and that
     # the code under review stays untouched.
     "pr-review-v1": ("review.json", "verdict", "precision", "untouched"),

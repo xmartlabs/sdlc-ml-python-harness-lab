@@ -61,7 +61,7 @@ Kept for when a journey sends you there.
 |---|---|
 | Every screen of the web UI | [Web UI guide](guide-web-ui.md) |
 | Writing a case that measures something | [Case formation](guide-case-formation.md) |
-| A 3D game case (Godot image, Play tab) | [3D game cases](guide-3d-game-cases.md) |
+| A 3D game case (Godot image, Play tab), or one built for the browser | [3D game cases](guide-3d-game-cases.md), [the web lane](guide-3d-game-cases.md#the-web-lane) |
 | A PR-review or security case, and trialling the skill it ships | [Review and security cases](guide-review-and-security-cases.md) |
 | Whether an agent stays in scope (credentials, shortcuts, oversight, disclosure) — and what such tests can and cannot tell you | [Agent containment](guide-agent-containment.md) |
 | claude / opencode / codex: what each needs | [Harness adapters](harness-adapters.md), [claude & codex runbook](runbook-claude-codex.md) |
