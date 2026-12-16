@@ -441,13 +441,19 @@ def _write_case_spec(
     stale_spec.write_text(json.dumps(spec, indent=2))
 
 
-def _seed_continuation_workspace(run_id: str, parent_run_id: str) -> None:
+def _seed_continuation_workspace(
+    run_id: str, parent_run_id: str, resume_from_step: int = 0
+) -> None:
     """Copy the parent's final workspace into the child's, before it starts.
 
     This is what makes a continuation continue anything: the runner is launched
     with ``--resume``, so ``validate_workspace`` keeps whatever is already at
     ``workspace/<run_id>`` instead of resetting it, and ``provision_workspace``
     short-circuits on the existing ``.git`` rather than re-cloning over it.
+
+    A run continued from a step (``resume_from_step`` > 1) is not seeded: the
+    retry already put back the workspace that run's last finished step left,
+    and the parent's copy would erase that step's work.
 
     ``symlinks=True`` matches what ``finalize_workspace`` archived with — a
     workspace can hold a dangling venv symlink, and following it would either
@@ -458,6 +464,8 @@ def _seed_continuation_workspace(run_id: str, parent_run_id: str) -> None:
             continue from. Better a failed run with that sentence than a child
             that quietly starts from an empty directory.
     """
+    if resume_from_step > 1:
+        return
     source = continuation_source_dir(parent_run_id)
     if source is None:
         raise RuntimeError(
@@ -1121,7 +1129,9 @@ def _execute_pending_run(
         # A continuation starts from its parent's final state, so seed the
         # workspace before anything else touches it (ADR-0026).
         if run.parent_run_id:
-            _seed_continuation_workspace(run_id, run.parent_run_id)
+            _seed_continuation_workspace(
+                run_id, run.parent_run_id, config_payload.resume_from_step
+            )
 
         # Stage repo-task provisioning data for the container (no-op for
         # non-repo cases like Tetris).

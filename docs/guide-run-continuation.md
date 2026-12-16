@@ -95,6 +95,11 @@ got far enough into, and that you want to push further.
 workspace, never from the case's starter files. Before 2026-12-16 it started
 from the starter, and the agent rebuilt a whole game from one map file.
 
+**Continue from step N** on a continuation keeps the workspace that step N-1
+left, not the parent's. Before 2026-12-16 the parent's copy replaced it, and
+the remaining steps worked on the parent's game: step 1's plan and city were
+gone.
+
 ## What it costs you in measurement
 
 A continuation is a human intervention. Somebody read the workspace and wrote

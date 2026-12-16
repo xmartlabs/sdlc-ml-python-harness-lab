@@ -1047,6 +1047,42 @@ def test_seed_continuation_workspace_prefers_the_archive(tmp_path, monkeypatch):
     assert seeded.read_text() == "print('archived')\n"
 
 
+def test_a_continuation_continued_from_a_step_keeps_that_steps_workspace(
+    tmp_path, monkeypatch
+):
+    # Seen 2026-12-16: "continue from step 2" on a continuation restored step
+    # 1's snapshot, then the seed wiped it with the parent's workspace, and
+    # steps 2-10 worked on the parent's game without step 1's plan or city.
+    from types import SimpleNamespace
+
+    settings = SimpleNamespace(
+        data_runs_dir=tmp_path / "data" / "runs",
+        workspace_dir=tmp_path / "workspace",
+        repo_root=tmp_path,
+    )
+    monkeypatch.setattr(tasks, "get_settings", lambda: settings)
+    monkeypatch.setattr("harness_lab_app.run_service.get_settings", lambda: settings)
+
+    archive = tmp_path / "data" / "runs" / "parent-1" / "workspace"
+    archive.mkdir(parents=True)
+    (archive / "main.py").write_text("print('parent')\n")
+    restored = tmp_path / "workspace" / "parent-1-C-001"
+    restored.mkdir(parents=True)
+    (restored / "main.py").write_text("print('step 1')\n")
+    (restored / "PLAN.md").write_text("- [x] 01\n")
+
+    tasks._seed_continuation_workspace("parent-1-C-001", "parent-1", resume_from_step=2)
+
+    assert (restored / "main.py").read_text() == "print('step 1')\n"
+    assert (restored / "PLAN.md").is_file()
+
+    # Started again from its first step, it is seeded from the parent.
+    tasks._seed_continuation_workspace("parent-1-C-001", "parent-1")
+
+    assert (restored / "main.py").read_text() == "print('parent')\n"
+    assert not (restored / "PLAN.md").exists()
+
+
 def test_seed_continuation_workspace_fails_loudly_with_nothing_to_copy(
     tmp_path, monkeypatch
 ):
