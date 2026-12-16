@@ -140,6 +140,10 @@ const MESSAGES = defineMessages({
       case: "One case",
       experiment: "Run an experiment"
     } as Record<StepKey, string>,
+    quickCheck: {
+      text: "Want the short version first? The repo check shows what to improve, decided by code, with no model and no runs.",
+      link: "Open the repo check"
+    },
     checks: { fail: "fail", warn: "warn", pass: "pass" },
     caseStatus: { runnable: "runnable", static: "static", blocked: "blocked" } as Record<
       RepositoryAuditCaseStatus,
@@ -206,7 +210,7 @@ const MESSAGES = defineMessages({
       body: (
         <>
           <p>
-            The audit runs eight checks that code can decide — rules file, a
+            The audit runs ten checks that code can decide — rules file, a
             verification target that can fail, skill frontmatter, context size, pinned
             hooks and MCP servers, a declared harness version — then has a model map
             the harness and propose cases that would test it. The checks decide where
@@ -597,6 +601,10 @@ const MESSAGES = defineMessages({
       case: "Un caso",
       experiment: "Correr un experimento"
     } as Record<StepKey, string>,
+    quickCheck: {
+      text: "¿Querés primero la versión corta? El chequeo de repo muestra qué mejorar, decidido por código, sin modelo y sin corridas.",
+      link: "Abrir el chequeo de repo"
+    },
     checks: { fail: "falló", warn: "aviso", pass: "pasó" },
     caseStatus: { runnable: "corrible", static: "estático", blocked: "bloqueado" } as Record<
       RepositoryAuditCaseStatus,
@@ -663,7 +671,7 @@ const MESSAGES = defineMessages({
       body: (
         <>
           <p>
-            La auditoría corre ocho chequeos que decide el código — archivo de reglas,
+            La auditoría corre diez chequeos que decide el código — archivo de reglas,
             un target de verificación que pueda fallar, frontmatter de las skills,
             tamaño del contexto, hooks y servidores MCP fijados, una versión de arnés
             declarada — y después un modelo mapea el arnés y propone casos que lo
@@ -2066,6 +2074,14 @@ export function Audit() {
 
       {error ? <ErrorBanner message={error} /> : null}
       {notice ? <p className="callout callout--ok">{notice}</p> : null}
+      {targetId ? (
+        <p className="callout small">
+          <span>
+            {m.quickCheck.text}{" "}
+            <Link to={`/evaluate/checkup/${targetId}`}>{m.quickCheck.link}</Link>
+          </span>
+        </p>
+      ) : null}
 
       {step === "clone" && !targetId ? (
         <>

@@ -43,7 +43,7 @@ In a terminal, on a repository the audience knows:
 make harness-check REPO=../their-project
 ```
 
-Eight checks decided by code, not by a model, each with its fix. Run it on
+Ten checks decided by code, not by a model, each with its fix. Run it on
 `ml-python-base` too: it finds a real failure (`make test` swallows failing tests). The
 point to make: these are defects in *infrastructure the agent trusts*, found in seconds.
 
@@ -53,7 +53,7 @@ point to make: these are defects in *infrastructure the agent trusts*, found in 
 Show, in order:
 
 - the **Checks** count in the fact row and the *Chequeos determinísticos* section —
-  the same eight checks, now inside a report;
+  the same ten checks, now inside a report;
 - the component map — what the model read and what each component claims to do;
 - the proposed cases — which of them the runner can actually execute.
 

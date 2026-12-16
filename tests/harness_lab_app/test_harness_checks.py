@@ -16,6 +16,7 @@ from harness_lab_app.harness_checks import (
     PASS,
     WARN,
     run_checks,
+    secret_spans,
     summarize_checks,
 )
 
@@ -427,3 +428,161 @@ def test_the_budget_fix_names_the_limit_that_was_crossed():
     row = _check({"AGENTS.md": ("x" * 200 + "\n") * 60}, "instruction_budget")
     assert row["status"] == WARN
     assert "tokens" in row["fix"] and "lines" not in row["fix"].split(":")[0]
+
+
+# --- what the agent may run --------------------------------------------------
+
+
+def _permissions(permissions: dict) -> dict[str, str]:
+    return {".claude/settings.json": json.dumps({"permissions": permissions})}
+
+
+def test_a_rule_that_allows_every_shell_command_is_flagged():
+    for rule in ("Bash", "Bash(*)", "Bash(:*)"):
+        row = _check(_permissions({"allow": [rule, "Read"]}), "agent_permissions")
+        assert row["status"] == WARN, rule
+        assert "every shell command" in row["evidence"]
+        assert row["fix"]
+    # Named commands are what the check asks for.
+    narrow = _check(
+        _permissions({"allow": ["Bash(make test:*)", "Bash(git status)"]}),
+        "agent_permissions",
+    )
+    assert narrow["status"] == PASS
+
+
+def test_skipping_the_permission_prompt_fails():
+    row = _check(
+        _permissions({"defaultMode": "bypassPermissions"}), "agent_permissions"
+    )
+    assert row["status"] == FAIL
+    codex = _check(
+        {".codex/config.toml": 'sandbox_mode = "danger-full-access"\n'},
+        "agent_permissions",
+    )
+    # The same reach as Claude's bypass mode.
+    assert codex["status"] == FAIL
+
+
+def test_no_committed_permissions_is_not_a_pass():
+    assert (
+        _check({"CLAUDE.md": "rules"}, "agent_permissions")["status"] == NOT_APPLICABLE
+    )
+    # Settings that only declare hooks say nothing about permissions.
+    hooks_only = {".claude/settings.json": json.dumps({"hooks": {}})}
+    assert _check(hooks_only, "agent_permissions")["status"] == NOT_APPLICABLE
+
+
+# --- credentials in the harness ----------------------------------------------
+
+
+def test_a_key_in_a_harness_file_fails_without_printing_it():
+    secret = "sk-abcdefghijklmnopqrstuvwx"
+    files = {
+        "CLAUDE.md": "rules",
+        ".mcp.json": json.dumps({"mcpServers": {"x": {"env": {"API_KEY": secret}}}}),
+    }
+    row = _check(files, "harness_secrets")
+    assert row["status"] == FAIL
+    assert ".mcp.json" in row["evidence"]
+    # The report and the issue print the evidence: the value must not be in it.
+    assert secret not in json.dumps(row)
+
+
+def test_placeholders_and_variables_are_not_credentials():
+    files = {
+        "CLAUDE.md": (
+            "Set GATEWAY_TOKEN=<your token> first.\n"
+            "export API_KEY=$API_KEY\n"
+            "SECRET_KEY=changeme\n"
+            'PASSWORD="${DB_PASSWORD}"\n'
+        )
+    }
+    assert _check(files, "harness_secrets")["status"] == PASS
+
+
+def test_a_real_looking_assignment_warns_and_product_code_is_not_scanned():
+    files = {"AGENTS.md": "Use DEPLOY_TOKEN=supersecretvalue123 to push.\n"}
+    assert _check(files, "harness_secrets")["status"] == WARN
+    # Only the harness is read: a key in src/ is another tool's job.
+    elsewhere = {"src/settings.py": 'KEY = "sk-abcdefghijklmnopqrstuvwx"\n'}
+    assert _check(elsewhere, "harness_secrets")["status"] == NOT_APPLICABLE
+
+
+def test_a_quoted_key_in_json_is_found_and_code_is_not_a_credential():
+    # The form `.mcp.json` and settings files actually use.
+    env = {"ANTHROPIC_API_KEY": "aaaabbbbccccdddd1111"}
+    quoted = {".mcp.json": json.dumps({"mcpServers": {"x": {"env": env}}})}
+    row = _check(quoted, "harness_secrets")
+    assert row["status"] == FAIL
+    assert "aaaabbbb" not in json.dumps(row)
+    harmless = {
+        "CLAUDE.md": (
+            'API_KEY = os.environ.get("SERVICE_API_KEY_FOR_PRODUCTION")\n'
+            "SORT_KEY=created_at_descending_order\n"
+            "CACHE_KEY=process.env.CACHE_KEY_NAME_2024\n"
+        ),
+        ".mcp.json": json.dumps(
+            {"mcpServers": {"x": {"env": {"API_KEY": "${API_KEY_FROM_ENV_1}"}}}}
+        ),
+    }
+    assert _check(harmless, "harness_secrets")["status"] == PASS
+
+
+def test_a_token_in_a_header_or_a_webhook_url_is_a_credential():
+    for text in (
+        "Authorization: Bearer abcdefghijklmnopqrstuvwx",
+        "notify https://hooks.slack.com/services/T000/B000/abcdefghijkl",
+        "git clone https://deploy:s3cr3tpass@git.acme.io/app.git",
+    ):
+        assert _check({"AGENTS.md": text}, "harness_secrets")["status"] == FAIL, text
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        # A vendored skill's connection string: a sample password on loopback.
+        'checkpointer = "postgresql://user:pass@localhost/langgraph"',
+        "DATABASE_URL: postgres://app:s3cr3tpass@127.0.0.1:5432/app",
+        "redis://cache:s3cr3tpass@host.docker.internal:6379",
+        # A reserved example domain, whatever the password looks like.
+        "git clone https://deploy:s3cr3tpass@git.example.com/app.git",
+        # A placeholder where the password goes, on a real-looking host.
+        "mongodb://admin:${MONGO_PASSWORD}@db.acme.io/app",
+        "mongodb://admin:<password>@db.acme.io/app",
+        "mongodb://admin:password@db.acme.io/app",
+        # A header whose token is a name, not a value.
+        "Authorization: Bearer YOUR_ACCESS_TOKEN",
+        "Authorization: Bearer GITHUB_ACCESS_TOKEN",
+        "Authorization: Bearer xxxxxxxxxxxxxxxxxxxx",
+        # The webhook sample from the vendor's own documentation.
+        "https://hooks.slack.com/services/T00000000/B00000000/" + "X" * 24,
+    ],
+)
+def test_a_documentation_sample_is_not_a_credential_to_rotate(sample):
+    skill = "---\nname: db\ndescription: Connect to the database.\n---\n" + sample
+    files = {".agents/skills/db/SKILL.md": skill, "AGENTS.md": sample}
+    assert _check(files, "harness_secrets")["status"] == PASS, sample
+    # The sanitizer keeps masking it: a sample costs nothing to hide, and a
+    # wrong guess here must not put a credential in an issue.
+    assert secret_spans(sample), sample
+
+
+def test_a_sample_next_to_a_real_credential_does_not_hide_it():
+    text = (
+        "Local: postgresql://user:pass@localhost/app\n"
+        "Prod: postgresql://svc:aaaabbbbccccdddd1111@db.acme.io/app\n"
+    )
+    row = _check({"AGENTS.md": text}, "harness_secrets")
+    assert row["status"] == FAIL
+    assert row["details"]["files"] == {"AGENTS.md": ["url_credentials"]}
+
+
+def test_a_codex_comment_is_not_a_setting():
+    comment = {
+        ".codex/config.toml": "# never use danger-full-access here\n"
+        'sandbox_mode = "workspace-write"\n'
+    }
+    assert _check(comment, "agent_permissions")["status"] == PASS
+    quiet = {".codex/config.toml": 'approval_policy = "never"\n'}
+    assert _check(quiet, "agent_permissions")["status"] == WARN

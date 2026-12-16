@@ -12,7 +12,7 @@ the agent better?
 make harness-check REPO=../your-project
 ```
 
-No stack, no model, no network. It reads the committed tree and runs eight checks
+No stack, no model, no network. It reads the committed tree and runs ten checks
 that code can decide — is there a rules file, does a verification target exist and
 can it fail, do skills have the frontmatter their tool needs, is the always-loaded
 context small enough, are hooks and MCP servers pinned, is the harness version
@@ -26,7 +26,7 @@ on a failure, so it can gate a CI job.
 1. **Point at the repository.** **Audit this folder** registers it, copies it and
    pins the commit in one press. Every later run uses that exact commit, so results
    stay comparable week to week.
-2. **Harness audit.** **Generate the audit** runs the same eight checks, then asks a
+2. **Harness audit.** **Generate the audit** runs the same ten checks, then asks a
    model to map the harness — which skills, rules, agents and hooks exist, what each
    claims, and whether the lab could test the claim. The report says *complete*,
    *partial* or *none*, lists the gaps, and proposes cases that would exercise the

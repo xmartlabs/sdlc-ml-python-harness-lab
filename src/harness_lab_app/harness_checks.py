@@ -21,6 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 from harness_lab_app import governance_paths as gp
+from harness_lab_app.harness_lifecycle.sanitizer import scan_secrets
 
 PASS = "pass"
 WARN = "warn"
@@ -490,6 +491,23 @@ def _skill_sources(paths: list[str], read: Read) -> dict[str, str]:
     return sources
 
 
+def skill_descriptions(paths: list[str], read: Read) -> dict[str, str]:
+    """``{skill name: description}`` for every skill, counted once at its source.
+
+    What a runtime that lists skills loads on every session: the name and the
+    description, not the body.
+    """
+    return {
+        name: _frontmatter(text).get("description", "")
+        for name, text in _skill_sources(paths, read).items()
+    }
+
+
+def rules_budget() -> tuple[int, int]:
+    """``(lines, tokens)`` an always-loaded rules file may reach before a warning."""
+    return _RULES_LINE_BUDGET, _RULES_TOKEN_BUDGET
+
+
 def check_skill_frontmatter(paths: list[str], read: Read) -> dict[str, Any]:
     title = "Skills are discoverable"
     why = (
@@ -723,6 +741,289 @@ def check_harness_version(paths: list[str], read: Read) -> dict[str, Any]:
     )
 
 
+# Shell rules that let any command through without a prompt.
+_UNRESTRICTED_SHELL = re.compile(r"^Bash(\((\*|:\*|\*:\*)\))?$")
+_CODEX_CONFIG = ".codex/config.toml"
+# Anchored to the setting itself, so a comment that warns against the value is
+# not read as the value.
+_CODEX_NO_SANDBOX = re.compile(
+    r"^\s*sandbox_mode\s*=\s*[\"']danger-full-access[\"']", re.MULTILINE
+)
+_CODEX_NO_PROMPT = re.compile(
+    r"^\s*approval_policy\s*=\s*[\"']never[\"']", re.MULTILINE
+)
+
+
+def check_agent_permissions(paths: list[str], read: Read) -> dict[str, Any]:
+    title = "The agent asks before it runs anything"
+    why = (
+        "A permission rule that allows every shell command, or a mode that "
+        "skips the prompt, lets the agent delete, push or install without a "
+        "person seeing it. Narrow rules keep the routine commands quiet and "
+        "the rest visible."
+    )
+    path_set = set(paths)
+    findings: list[str] = []
+    severe = False
+    rules = 0
+    seen = False
+    for name in (*gp.CLAUDE_SETTINGS, ".claude/settings.local.json"):
+        if name not in path_set:
+            continue
+        try:
+            settings = json.loads(_safe_read(read, name) or "{}")
+        except json.JSONDecodeError:
+            continue
+        permissions = (
+            settings.get("permissions") if isinstance(settings, dict) else None
+        )
+        if not isinstance(permissions, dict):
+            continue
+        seen = True
+        if permissions.get("defaultMode") == "bypassPermissions":
+            severe = True
+            findings.append(f"`{name}` sets defaultMode to bypassPermissions")
+        allow = permissions.get("allow")
+        allow = allow if isinstance(allow, list) else []
+        deny = permissions.get("deny")
+        rules += len(allow) + (len(deny) if isinstance(deny, list) else 0)
+        wide = [
+            rule
+            for rule in allow
+            if isinstance(rule, str) and _UNRESTRICTED_SHELL.match(rule.strip())
+        ]
+        if wide:
+            findings.append(f"`{name}` allows every shell command ({wide[0]})")
+    if _CODEX_CONFIG in path_set:
+        seen = True
+        codex = _safe_read(read, _CODEX_CONFIG)
+        if _CODEX_NO_SANDBOX.search(codex):
+            # The same reach as Claude's bypass mode: nothing contains a command.
+            severe = True
+            findings.append(f"`{_CODEX_CONFIG}` turns off the sandbox")
+        if _CODEX_NO_PROMPT.search(codex):
+            findings.append(f"`{_CODEX_CONFIG}` never asks before running a command")
+    if not seen:
+        return _row(
+            "agent_permissions",
+            title,
+            NOT_APPLICABLE,
+            "No committed permission settings (.claude/settings.json permissions, "
+            ".codex/config.toml).",
+            why,
+        )
+    if findings:
+        return _row(
+            "agent_permissions",
+            title,
+            FAIL if severe else WARN,
+            "; ".join(findings),
+            why,
+            "Allow the commands the team runs every day by name (the test and "
+            "lint targets, git status/diff) and let everything else prompt.",
+        )
+    return _row(
+        "agent_permissions",
+        title,
+        PASS,
+        f"{rules} permission rule(s), none allowing every shell command.",
+        why,
+    )
+
+
+# Key material by format. A match here is a credential whatever surrounds it.
+_HARD_SECRET_KINDS = frozenset(
+    {
+        "openai_or_anthropic_key",
+        "github_token",
+        "aws_access_key",
+        "slack_token",
+        "private_key_block",
+    }
+)
+# A named secret (`NAME_TOKEN=value`, `"API_KEY": "value"`) is only a finding
+# when the value looks like key material: docs are full of `API_KEY=<your key>`
+# and `TOKEN=$TOKEN`, and code is full of `API_KEY = os.environ.get(...)` and
+# `SORT_KEY=created_at`.
+_PLACEHOLDER_VALUE = re.compile(
+    r"^(<|\$|\{|\.\.\.|x{3,}|your|changeme|example|placeholder|dummy|test|none|null|true|false)",
+    re.IGNORECASE,
+)
+_CODE_VALUE = re.compile(
+    r"\(|^(os|process|env|settings|config)\.|getenv", re.IGNORECASE
+)
+_MIN_SECRET_VALUE_CHARS = 16
+_SECRET_NAME = (
+    r"[A-Za-z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL)[A-Za-z0-9_]*"
+)
+# The quoted form JSON, TOML and YAML use, which the `NAME=value` scanner misses.
+_QUOTED_SECRET = re.compile(
+    rf"[\"']({_SECRET_NAME})[\"']\s*[:=]\s*[\"']([^\"'\n]+)[\"']", re.IGNORECASE
+)
+# Credentials that are not a named assignment at all.
+_INLINE_SECRETS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "authorization_header",
+        re.compile(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._\-+/=]{16,}"),
+    ),
+    (
+        "webhook_url",
+        re.compile(
+            r"https://hooks\.slack\.com/services/[\w/-]+"
+            r"|https://discord(?:app)?\.com/api/webhooks/[\w/-]+"
+        ),
+    ),
+    ("url_credentials", re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@")),
+)
+
+
+# What documentation writes where a credential would go. The sanitizer masks
+# these like any other match; the secrets check does not count them, or a
+# vendored skill that shows `postgresql://user:pass@localhost/app` would tell a
+# team to rotate a credential that was never one.
+# A name in capitals (`ACCESS_TOKEN_HERE`) stands for a value, it is not one.
+_PLACEHOLDER_NAME = re.compile(r"^[A-Z]+(?:_[A-Z]+)+$")
+_EXAMPLE_PASSWORD = re.compile(r"^(pass|password|passwd|pwd|secret)$", re.IGNORECASE)
+# Loopback, plus the names RFC 2606 and RFC 6761 reserve for examples and tests.
+_EXAMPLE_HOST = re.compile(
+    r"^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|host\.docker\.internal"
+    r"|(?:[\w-]+\.)*example\.(?:com|org|net)"
+    r"|[\w.-]+\.(?:example|test|invalid|localhost))$",
+    re.IGNORECASE,
+)
+_URL_HOST = re.compile(r"\[[^\]\s]+\]|[^\s/:?#\"'`<>)\]]+")
+
+
+def _is_example(kind: str, match: str, after: str) -> bool:
+    """Whether an inline match is a documentation sample, not a credential.
+
+    ``after`` is the text that follows the match: a URL's host comes after the
+    ``user:password@`` the pattern stops at.
+    """
+    if kind == "authorization_header":
+        token = match.split(None, 1)[1]
+        return bool(_PLACEHOLDER_VALUE.match(token) or _PLACEHOLDER_NAME.match(token))
+    if kind == "url_credentials":
+        password = match[:-1].rsplit(":", 1)[1]
+        host = _URL_HOST.match(after)
+        return bool(
+            _PLACEHOLDER_VALUE.match(password)
+            or _EXAMPLE_PASSWORD.match(password)
+            or (host and _EXAMPLE_HOST.match(host.group(0)))
+        )
+    if kind == "webhook_url":
+        return bool(_PLACEHOLDER_VALUE.match(match.rstrip("/").rsplit("/", 1)[1]))
+    return False
+
+
+def _looks_secret(value: str) -> bool:
+    value = value.strip().strip("\"'").strip()
+    return (
+        len(value) >= _MIN_SECRET_VALUE_CHARS
+        and not _PLACEHOLDER_VALUE.match(value)
+        and not _CODE_VALUE.search(value)
+        and " " not in value
+        and any(char.isdigit() for char in value)
+        and any(char.isalpha() for char in value)
+    )
+
+
+def _credential_matches(text: str) -> list[tuple[str, str, bool]]:
+    """``(kind, exact text, is a documentation sample)`` for every match."""
+    found: list[tuple[str, str, bool]] = []
+    for finding in scan_secrets(text):
+        if finding.kind in _HARD_SECRET_KINDS:
+            found.append((finding.kind, finding.match, False))
+        elif finding.kind == "env_secret_assignment":
+            value = finding.match.split("=", 1)[1]
+            if _looks_secret(value):
+                found.append((finding.kind, value.strip(), False))
+    for match in _QUOTED_SECRET.finditer(text):
+        if _looks_secret(match.group(2)):
+            found.append(("named_secret_value", match.group(2), False))
+    for kind, pattern in _INLINE_SECRETS:
+        for match in pattern.finditer(text):
+            sample = _is_example(kind, match.group(0), text[match.end() :])
+            found.append((kind, match.group(0), sample))
+    return found
+
+
+def secret_spans(text: str) -> list[tuple[str, str]]:
+    """``(kind, exact text)`` of everything in ``text`` shaped like a credential.
+
+    The one definition the secrets check and the public sanitizer share, so what
+    the check reports is always masked in an issue. The sanitizer masks every
+    span, documentation samples included; the check counts only the others.
+    """
+    return [(kind, match) for kind, match, _sample in _credential_matches(text)]
+
+
+_HARNESS_CONFIG_FILES = (".claude/settings.local.json", ".mcp.json", _CODEX_CONFIG)
+
+
+def _harness_files(paths: list[str]) -> list[str]:
+    """The committed files an agent reads or runs as its harness."""
+    always = {*gp.RULES_FILES, *gp.CLAUDE_SETTINGS, *_HARNESS_CONFIG_FILES}
+    return [
+        path
+        for path in paths
+        if path in always
+        or gp.is_skill_path(path)
+        or gp.is_agent_path(path)
+        or gp.is_command_path(path)
+        or gp.is_hook_script(path)
+    ]
+
+
+def _secret_kinds(text: str) -> list[str]:
+    return sorted(
+        {kind for kind, _match, sample in _credential_matches(text) if not sample}
+    )
+
+
+def check_harness_secrets(paths: list[str], read: Read) -> dict[str, Any]:
+    title = "No credentials in the harness files"
+    why = (
+        "Rules, skills, hooks and settings are read by every agent session and "
+        "copied into prompts and logs. A key committed there is a key every "
+        "provider and every transcript has seen."
+    )
+    files = _harness_files(paths)
+    if not files:
+        return _row(
+            "harness_secrets", title, NOT_APPLICABLE, "No harness files to scan.", why
+        )
+    hits: dict[str, list[str]] = {}
+    for path in files:
+        kinds = _secret_kinds(_safe_read(read, path)[:_MAX_SCRIPT_CHARS])
+        if kinds:
+            hits[path] = kinds
+    if hits:
+        hard = any(set(kinds) - {"env_secret_assignment"} for kinds in hits.values())
+        # The path and the kind only: the evidence is printed in reports and
+        # issues, so the value itself never leaves the file.
+        shown = "; ".join(
+            f"`{path}` ({', '.join(kinds)})" for path, kinds in sorted(hits.items())[:6]
+        )
+        return _row(
+            "harness_secrets",
+            title,
+            FAIL if hard else WARN,
+            shown,
+            why,
+            "Rotate the credential, remove it from the file and its history, and "
+            "read it from the environment instead.",
+            details={"files": hits},
+        )
+    return _row(
+        "harness_secrets",
+        title,
+        PASS,
+        f"{len(files)} harness file(s) scanned, no credential found.",
+        why,
+    )
+
+
 CHECKS: tuple[Callable[[list[str], Read], dict[str, Any]], ...] = (
     check_verify_exit_code,
     check_verify_read_only,
@@ -732,6 +1033,8 @@ CHECKS: tuple[Callable[[list[str], Read], dict[str, Any]], ...] = (
     check_mcp_pinned,
     check_ci_runs_gate,
     check_harness_version,
+    check_agent_permissions,
+    check_harness_secrets,
 )
 
 

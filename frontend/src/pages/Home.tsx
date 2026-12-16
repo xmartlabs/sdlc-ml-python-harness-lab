@@ -105,7 +105,7 @@ const MESSAGES = defineMessages({
       { who: "A local model", hint: "LM Studio or Ollama, on your laptop", steps: ["Set it up and test it", "OpenCode on clinic-slots-t1", "Or on your own code"], to: "/local/tune" },
       { who: "A new skill", hint: "yours or from GitHub", steps: ["Import it in Skills", "Minimal vs minimal + skill", "Does it earn its place?"], to: "/evidence/skills?tab=import" },
       { who: "A new frontier model", hint: "the one out this week", steps: ["Compare models on a 3D case", "See which phases it passed", "Play what it built"], to: "/evaluate/compare-models" },
-      { who: "Your team's repo", hint: "cloned on your machine", steps: ["make harness-check", "Audit it in the UI", "Take home what it lacks"], to: "/evaluate/audit" }
+      { who: "Your team's repo", hint: "cloned on your machine", steps: ["Check it in the UI", "Mark what to fix", "Send an issue or a prompt"], to: "/evaluate/checkup" }
     ],
     modesTitle: "Evaluation modes, in detail",
     modesHint: "Five designs the lab enforces — what each holds fixed and what it varies.",
@@ -113,9 +113,10 @@ const MESSAGES = defineMessages({
     quickStart: {
       title: "Start in 30 seconds — check a repository's harness",
       description:
-        "Eight checks decided by code, not by a model: can your verify target fail, can any hook block, how long is the rules file every session loads, are your skills discoverable. No stack, no cost, one fix per finding.",
+        "Ten checks decided by code, not by a model: can your verify target fail, can any hook block, how long is the rules file every session loads, are your skills discoverable. No stack, no cost, one fix per finding.",
       openDemoGuide: "Open the demo guide",
-      fullAudit: "Full audit in the UI"
+      fullAudit: "Full audit in the UI",
+      repoCheck: "Check a repo in the UI"
     },
     modes: {
       subject_validation: {
@@ -223,7 +224,7 @@ const MESSAGES = defineMessages({
       { who: "Un modelo local", hint: "LM Studio u Ollama, en tu notebook", steps: ["Instalalo y probalo", "OpenCode en clinic-slots-t1", "O sobre tu propio código"], to: "/local/tune" },
       { who: "Una skill nueva", hint: "tuya o de GitHub", steps: ["Importala en Skills", "Minimal vs minimal + skill", "¿Se gana su lugar?"], to: "/evidence/skills?tab=import" },
       { who: "Un modelo frontera nuevo", hint: "el que salió esta semana", steps: ["Compará modelos en un caso 3D", "Mirá qué fases pasó", "Jugá lo que construyó"], to: "/evaluate/compare-models" },
-      { who: "El repo de tu equipo", hint: "clonado en tu máquina", steps: ["make harness-check", "Auditalo en la UI", "Llevate lo que le falta"], to: "/evaluate/audit" }
+      { who: "El repo de tu equipo", hint: "clonado en tu máquina", steps: ["Chequealo en la UI", "Marcá qué arreglar", "Mandá un issue o un prompt"], to: "/evaluate/checkup" }
     ],
     modesTitle: "Los modos de evaluación, en detalle",
     modesHint: "Cinco diseños que el lab hace cumplir: qué deja fijo cada uno y qué varía.",
@@ -231,9 +232,10 @@ const MESSAGES = defineMessages({
     quickStart: {
       title: "Empezá en 30 segundos — revisá el arnés de un repositorio",
       description:
-        "Ocho chequeos que decide el código, no un modelo: si tu target de verificación puede fallar, si algún hook puede bloquear, cuánto mide el archivo de reglas que carga cada sesión, si tus skills son descubribles. Sin stack, sin costo, una corrección por hallazgo.",
+        "Diez chequeos que decide el código, no un modelo: si tu target de verificación puede fallar, si algún hook puede bloquear, cuánto mide el archivo de reglas que carga cada sesión, si tus skills son descubribles. Sin stack, sin costo, una corrección por hallazgo.",
       openDemoGuide: "Abrí la guía de la demo",
-      fullAudit: "Auditoría completa en la UI"
+      fullAudit: "Auditoría completa en la UI",
+      repoCheck: "Chequear un repo en la UI"
     },
     modes: {
       subject_validation: {
@@ -444,6 +446,9 @@ export function Home() {
           <Link className="primary" to="/system/guide?doc=demo">
             {m.quickStart.openDemoGuide}
             <IconArrowRight size={15} />
+          </Link>
+          <Link className="secondary" to="/evaluate/checkup">
+            {m.quickStart.repoCheck}
           </Link>
           <Link className="secondary" to="/evaluate/audit">
             {m.quickStart.fullAudit}

@@ -454,10 +454,11 @@ To check a change without opening a browser, screenshot the dev server headlessl
 
 The landing page opens with the [showcase](#the-home-showcase) of real runs, then
 five doors — **Models and harness**, **Skills**, **Metrics**, **Benchmarks**,
-**Local model** — each opening its flow or page. *Your repo* is no longer a door or a
-sidebar entry ([ADR-0099](adr/0099-a-local-model-is-a-door-of-its-own.md)): its hub
-still answers at `/your-repo`, and Home reaches it through the **Start in 30 seconds**
-band and the *Your team's repo* journey. Below them: the **Start in 30 seconds** band
+**Local model** — each opening its flow or page. *Your repo* is not a door
+([ADR-0099](adr/0099-a-local-model-is-a-door-of-its-own.md)): its hub still answers at
+`/your-repo`. The sidebar reaches a repository through **Repo check**
+([ADR-0115](adr/0115-a-repository-checkup-comes-before-the-audits-decisions.md)), and
+Home through the **Start in 30 seconds** band and the *Your team's repo* journey. Below them: the **Start in 30 seconds** band
 (`make harness-check REPO=<path>` and the [demo guide](demo-guide.md)), the lab's
 loop as a diagram, four first journeys by what you have (a local model, a new
 skill, a new frontier model, your team's repo), what the lab will and will not
@@ -636,6 +637,65 @@ declared design — its canonical cases and its per-case repetition counts
 an ordinary harness-evaluation experiment, read through the same case matrix. This
 is how a harness release is validated: previous version vs new, over the suite,
 producing **fixed / broken / unchanged**.
+
+### Repo check
+**Repo check** (`/evaluate/checkup`, in the sidebar) shows what to improve in a
+repository's agent harness: its rules files, skills, hooks, permissions and tools
+([ADR-0115](adr/0115-a-repository-checkup-comes-before-the-audits-decisions.md)). It is
+decided by code. It calls no model, starts no run and costs nothing.
+
+1. **Pick the repository.** The page lists the registered ones. *Point at another
+   repository* opens the audit's first step, where you pick a folder and the lab
+   freezes it at a commit.
+2. **Read the result.** The headline counts what is fine and what to improve. Each
+   finding has a title and an explanation in plain words, what to do, and what the
+   check saw.
+3. **Say who you are and what you want.**
+   - *Not a developer / A developer* changes how much technical detail is shown and
+     which outputs are offered.
+   - *Optimize* takes one or several of token use, speed, quality and security.
+     - The findings reorder: what helps your objectives first.
+     - Each finding says what fixing it does to each objective: *improves*, *worsens*
+       or *to measure*.
+     - With several objectives, a finding that helps one and hurts another is marked
+       *tension between objectives*, and you decide.
+   - *For* picks the tools whose context load is shown.
+4. **Mark findings and choose an output.**
+   - **Send to the team** builds a sanitized issue and a prefilled GitHub link. You
+     open it; the lab never publishes it. Your terms to hide, the lab's hosts, local
+     paths and credentials are taken out first. A finding about a credential is never
+     included.
+   - **Prompt for an agent** is a text to paste into Claude Code, Codex or OpenCode
+     inside the repository. It stays on your machine.
+   - **Apply to my copy** (developers) opens an [ad hoc task](guide-adhoc-tasks.md) with that
+     prompt. You pick the folder, review the diff, and *Apply* writes uncommitted
+     changes.
+   - **Measure first** (developers) links to what the lab can compare on the
+     repository today, and says what it cannot yet: running the repository without one
+     of its own pieces.
+
+Every finding has a kind:
+
+| Kind | Meaning |
+|---|---|
+| **Safe fix** | Hygiene decided by code. It does not change what the agent reads or may do. Marked by default. |
+| **Worth measuring** | It changes what the agent reads. Compare before and after. |
+| **Team decision** | It changes what stops the agent or what it may do. |
+
+*What the agent reads before every task* shows, per tool, the rules file it loads by
+itself, what that file imports, and the skill descriptions for a tool that lists them.
+The line is the ~2,500-token threshold of the instruction-budget check.
+
+**Private context and terms to hide.** What you write about the repository is sent to
+the assistant's model with your question and nowhere else. It is kept in your browser.
+The terms you list are replaced with `[hidden]` in every issue. They apply to the issue
+only: the assistant is sent the repository's name and text as they are, with
+credentials masked.
+
+**Ask the assistant.** It sees the findings, the opening of the rules files and your
+context. It explains, and may suggest findings to mark or objectives to choose, which
+apply only when you press *Apply the suggestion*. It runs nothing and changes nothing.
+Pick its model in the menu; the default is the lab's audit model.
 
 ### Repository audit — Mode C: setup, then a workbench
 

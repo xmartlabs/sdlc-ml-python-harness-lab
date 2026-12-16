@@ -144,6 +144,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0112 — Runs worth keeping live in a library; the rest can be purged](0112-runs-worth-keeping-live-in-a-library.md)
 - [0113 — A continuation may hand the workspace to another harness](0113-a-continuation-may-hand-the-workspace-to-another-harness.md)
 - [0114 — A host helper opens a library export in a terminal](0114-a-host-helper-opens-an-export-in-a-terminal.md)
+- [0115 — A repository checkup comes before the audit's decisions](0115-a-repository-checkup-comes-before-the-audits-decisions.md)
 
 ## Why ADRs exist
 

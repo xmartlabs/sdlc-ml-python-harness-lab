@@ -854,6 +854,83 @@ export type LibraryItem = {
   playable: boolean;
 };
 
+/** The harness checkup of one repository (ADR-0115). Decided by code. */
+export type CheckupObjective = "tokens" | "speed" | "quality" | "security";
+export type CheckupKind = "safe" | "measure" | "team";
+/** "+" improves, "-" worsens, "?" a hypothesis until measured, "0" no effect. */
+export type CheckupDirection = "+" | "-" | "?" | "0";
+
+export type CheckupEffect = {
+  direction: CheckupDirection;
+  note: string;
+  /** True when the note's number was computed from the files. */
+  computed: boolean;
+};
+
+export type CheckupFinding = {
+  id: string;
+  status: "warn" | "fail";
+  kind: CheckupKind;
+  title: string;
+  plain: string;
+  todo: string;
+  evidence: string;
+  why: string;
+  fix: string;
+  effects: Record<CheckupObjective, CheckupEffect>;
+  /** Fixing it serves one chosen objective and works against another. */
+  tension: boolean;
+  /** Never included in a public issue (a credential finding). */
+  private: boolean;
+};
+
+export type CheckupContextLoad = {
+  runtime: string;
+  name: string;
+  tokens: number;
+  files: { path: string; tokens: number }[];
+  over_budget: boolean;
+};
+
+export type Checkup = {
+  target_id: string;
+  name: string;
+  commit: string;
+  pinned: boolean;
+  /** `owner/name` on GitHub, or "" for any other remote. */
+  repository: string;
+  objectives: CheckupObjective[];
+  decision_rule: { kind: "none" | "several" | CheckupObjective; floor: boolean };
+  summary: { ok: number; improve: number; not_applicable: number };
+  findings: CheckupFinding[];
+  passing: { id: string; title: string; evidence: string }[];
+  not_applicable: { id: string; title: string; evidence: string }[];
+  context_load: CheckupContextLoad[];
+  budget_tokens: number;
+};
+
+export type CheckupExport = {
+  issue: {
+    title: string;
+    body: string;
+    /** Prefilled new-issue URL, or "" when the remote is not GitHub. */
+    url: string;
+    /** False when the body is too long for a URL and has to be pasted. */
+    body_in_url: boolean;
+    repository: string;
+    removed: Record<string, number>;
+    excluded_private: string[];
+  };
+  prompt: string;
+};
+
+export type CheckupAnswer = {
+  model: string;
+  answer: string;
+  mark: string[];
+  objectives: CheckupObjective[];
+};
+
 export type LibraryExport = {
   run_id: string;
   /** The export's folder name under data/exports/. */
