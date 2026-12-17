@@ -972,6 +972,14 @@ class AdhocTask(SQLModel, table=True):
     # the merge-base SHA the review range starts from (never a branch name).
     pr_ref: str = ""
     pr_base_ref: str = ""
+    # What ``source_path`` is relative to (ADR-0119): "local", the local
+    # sources root (every task before this field), or "exports", the lab's own
+    # ``data/exports/`` (a task started from a kept run or a new empty folder).
+    source_root: str = "local"
+    # The folder had no git, so the lab's copy is a snapshot it committed
+    # itself (ADR-0119). Apply then checks files against that snapshot's
+    # content instead of asking ``git status``.
+    snapshot: bool = False
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

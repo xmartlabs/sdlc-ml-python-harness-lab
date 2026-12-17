@@ -6,7 +6,7 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { FolderPicker } from "../components/FolderPicker";
 import { Spinner } from "../components/Spinner";
-import { IconChecklist, IconGitBranch, IconStar, IconTrash } from "../components/icons";
+import { IconChecklist, IconFolder, IconGitBranch, IconStar, IconTrash } from "../components/icons";
 import { formatRelative } from "../dates";
 import { defineMessages, useMessages } from "../i18n";
 import { InfoTooltip } from "../components/InfoTooltip";
@@ -15,6 +15,7 @@ import type {
   AdhocReviewDepth,
   AdhocSource,
   AdhocTaskSummary,
+  LibraryItem,
   LocalSourceListing,
   StagedSkillRecord
 } from "../types";
@@ -60,8 +61,28 @@ const MESSAGES = defineMessages({
       skipped: (n: number) => `${n} skipped:`
     },
     form: {
-      step1: "1. Pick a folder",
+      step1: "1. Where it starts",
       step1Hint: "Click a folder to open it, and press the button on the repository you want.",
+      startingPoint: {
+        label: "Starting point",
+        folder: "A folder on this machine",
+        library: "A run from the library",
+        newFolder: "A new empty folder"
+      },
+      library: {
+        label: "Kept run",
+        hint: "The lab exports it to a new folder in data/exports/ and the task starts there. Apply writes into that export; the run itself is never changed.",
+        placeholder: "Pick a kept run…",
+        empty: "No kept runs yet. Keep one from a run's page first, with the ☆ on its page."
+      },
+      newFolder: {
+        label: "Folder name",
+        placeholder: "my-new-folder",
+        hint: "Created in data/exports/<name>/. Letters, digits, '.', '_' and '-' only, up to 80 characters."
+      },
+      snapshotNotice: (files: number, size: string) =>
+        `No git here: the lab imports a copy of this folder (${files} files, ${size}) and pins it. Apply writes back only files you have not edited since.`,
+      snapshotTooBig: (limit: string) => `This folder is too big to import (limit ${limit}). Largest subfolders:`,
       disabledTitle: "Local folders are not shared with the lab.",
       disabledBody: (
         <>
@@ -91,6 +112,7 @@ const MESSAGES = defineMessages({
       branch: (name: string) => `on ${name}`,
       head: (sha: string) => `HEAD ${sha}`,
       kind: { free: "Free task", review: "Review a PR" },
+      kindLabel: "Kind of task",
       kindTip:
         "A free task runs your prompt. Review a PR builds the prompt for you: the PR's range pinned by commit, and review.json as the output.",
       pr: {
@@ -154,8 +176,28 @@ const MESSAGES = defineMessages({
       skipped: (n: number) => `${n} salteada${n === 1 ? "" : "s"}:`
     },
     form: {
-      step1: "1. Elegí una carpeta",
+      step1: "1. Desde dónde arranca",
       step1Hint: "Hacé clic en una carpeta para abrirla, y presioná el botón en el repositorio que querés.",
+      startingPoint: {
+        label: "Punto de partida",
+        folder: "Una carpeta de esta máquina",
+        library: "Una corrida de la librería",
+        newFolder: "Una carpeta nueva y vacía"
+      },
+      library: {
+        label: "Corrida guardada",
+        hint: "El lab la exporta a una carpeta nueva en data/exports/ y la tarea arranca ahí. Aplicar escribe en esa exportación; la corrida en sí nunca se toca.",
+        placeholder: "Elegí una corrida guardada…",
+        empty: "Todavía no guardaste ninguna corrida. Guardá una desde su página, con el ☆."
+      },
+      newFolder: {
+        label: "Nombre de la carpeta",
+        placeholder: "mi-carpeta-nueva",
+        hint: "Se crea en data/exports/<nombre>/. Solo letras, dígitos, '.', '_' y '-', hasta 80 caracteres."
+      },
+      snapshotNotice: (files: number, size: string) =>
+        `No hay git acá: el lab importa una copia de esta carpeta (${files} archivos, ${size}) y la fija. Aplicar solo escribe en los archivos que no editaste desde entonces.`,
+      snapshotTooBig: (limit: string) => `Esta carpeta es demasiado grande para importar (límite ${limit}). Las subcarpetas más grandes:`,
       disabledTitle: "Las carpetas locales no están compartidas con el lab.",
       disabledBody: (
         <>
@@ -185,6 +227,7 @@ const MESSAGES = defineMessages({
       branch: (name: string) => `en ${name}`,
       head: (sha: string) => `HEAD ${sha}`,
       kind: { free: "Tarea libre", review: "Revisar un PR" },
+      kindLabel: "Tipo de tarea",
       kindTip:
         "Una tarea libre corre tu prompt. Revisar un PR arma el prompt por vos: el rango del PR fijado por commit, y review.json como salida.",
       pr: {
@@ -232,6 +275,9 @@ function linesOf(text: string): string[] {
     .filter(Boolean);
 }
 
+// Mirrors the API's own check for `new_folder`: letters, digits, '.', '_', '-'.
+const NEW_FOLDER_NAME = /^[A-Za-z0-9._-]{1,80}$/;
+
 export function AdhocTasks() {
   const m = useMessages(MESSAGES);
   const navigate = useNavigate();
@@ -248,10 +294,23 @@ export function AdhocTasks() {
   // `?title=&prompt=` (Repo check → "Apply to my copy", ADR-0115): open the
   // form with the fixes already written; the operator still picks the folder.
   const carriedPrompt = params.get("prompt") ?? "";
-  const [showForm, setShowForm] = useState(Boolean(carriedArm || carriedPrompt));
+  // `?library_run=<run_id>` (Library → "New ad hoc task", ADR-0119): open the
+  // form with "A run from the library" preselected and that run picked.
+  const carriedLibraryRun = params.get("library_run") ?? "";
+  const [showForm, setShowForm] = useState(Boolean(carriedArm || carriedPrompt || carriedLibraryRun));
   const [listing, setListing] = useState<LocalSourceListing | null>(null);
   const [source, setSource] = useState<AdhocSource | null>(null);
   const [busy, setBusy] = useState("");
+
+  // Where a free task starts (ADR-0119): the folder picker, a kept run from
+  // the library (exported fresh), or a new empty folder under data/exports/.
+  // A PR review always needs a git folder, so it ignores this choice.
+  const [startingPoint, setStartingPoint] = useState<"folder" | "library" | "new_folder">(
+    carriedLibraryRun ? "library" : "folder"
+  );
+  const [libraryItems, setLibraryItems] = useState<LibraryItem[] | null>(null);
+  const [libraryRunId, setLibraryRunId] = useState(carriedLibraryRun);
+  const [newFolderName, setNewFolderName] = useState("");
 
   const [title, setTitle] = useState(carriedPrompt ? (params.get("title") ?? "") : "");
   const [prompt, setPrompt] = useState(carriedPrompt);
@@ -338,6 +397,23 @@ export function AdhocTasks() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showForm]);
 
+  useEffect(() => {
+    if (!showForm || libraryItems) {
+      return;
+    }
+    api
+      .listLibrary()
+      .then(setLibraryItems)
+      .catch(() => setLibraryItems([]));
+  }, [showForm, libraryItems]);
+
+  // Review a PR always needs a git folder: the other starting points do not apply.
+  useEffect(() => {
+    if (kind === "review") {
+      setStartingPoint("folder");
+    }
+  }, [kind]);
+
   const browseLocal = (path: string) => {
     setBusy("browse");
     setError(null);
@@ -358,8 +434,18 @@ export function AdhocTasks() {
       .finally(() => setBusy(""));
   };
 
+  // Whether the current starting point has enough to create the task.
+  const startingPointReady =
+    kind === "review"
+      ? Boolean(source?.is_repo)
+      : startingPoint === "folder"
+        ? Boolean(source) && (source!.is_repo || (source!.snapshot && !source!.snapshot_too_big))
+        : startingPoint === "library"
+          ? Boolean(libraryRunId)
+          : NEW_FOLDER_NAME.test(newFolderName.trim());
+
   const create = async () => {
-    if (!source) return;
+    if (!startingPointReady) return;
     const number = Number.parseInt(prNumber, 10);
     if (kind === "free" && !prompt.trim()) {
       setError(m.errors.noPrompt);
@@ -370,13 +456,19 @@ export function AdhocTasks() {
       return;
     }
     const skill = { trial_skill: trialSkill || undefined, invoke_trial_skill: Boolean(trialSkill) && invokeTrial };
+    const startingPointFields =
+      startingPoint === "library"
+        ? { library_run_id: libraryRunId }
+        : startingPoint === "new_folder"
+          ? { new_folder: newFolderName.trim() }
+          : { source: source?.path ?? "" };
     setBusy("create");
     setError(null);
     try {
       const created =
         kind === "review"
           ? await api.createAdhocPrReview({
-              source: source.path,
+              source: source?.path ?? "",
               pr_number: number,
               head_ref: prHead.trim(),
               base_ref: prBase.trim() || undefined,
@@ -387,7 +479,7 @@ export function AdhocTasks() {
               ...skill
             })
           : await api.createAdhocTask({
-              source: source.path,
+              ...startingPointFields,
               title: title.trim() || undefined,
               prompt: prompt.trim(),
               setup_commands: linesOf(setupText),
@@ -433,69 +525,169 @@ export function AdhocTasks() {
       {showForm ? (
         <div className="card">
           <h2>{m.form.step1}</h2>
-          <p className="muted small">{m.form.step1Hint}</p>
 
-          {listing === null ? (
-            <Spinner />
-          ) : listing.enabled ? (
-            <FolderPicker
-              browsing={busy === "browse"}
-              disabled={busy !== ""}
-              listing={listing}
-              onBrowse={browseLocal}
-              onUse={pickFolder}
-              useHint=""
-              useLabel={m.form.useThisFolder}
-              working={busy === "pick"}
-              workingLabel={m.form.usingFolder}
-            />
-          ) : (
-            <div className="callout callout--warning">
-              <p>
-                <strong>{m.form.disabledTitle}</strong> {m.form.disabledBody}
-              </p>
+          <div className="field">
+            <span>{m.form.kindLabel}</span>
+            <div className="segmented" role="group" style={{ alignSelf: "flex-start" }} title={m.form.kindTip}>
+              {(["free", "review"] as const).map((name) => (
+                <button
+                  aria-pressed={kind === name}
+                  className={kind === name ? "active" : ""}
+                  key={name}
+                  onClick={() => setKind(name)}
+                  type="button"
+                >
+                  {m.form.kind[name]}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
-          {source ? (
-            source.is_repo ? (
-              <div className="card subtle" style={{ marginTop: "var(--space-3)" }}>
-                <p className="mono small">
-                  <IconGitBranch size={14} /> {source.host_path} {m.form.branch(source.branch)} ·{" "}
-                  {m.form.head(source.head.slice(0, 8))}
-                </p>
-                {source.dirty ? (
+          {kind === "free" ? (
+            <div className="field">
+              <span>{m.form.startingPoint.label}</span>
+              <div className="segmented" role="group" style={{ alignSelf: "flex-start" }}>
+                {(
+                  [
+                    { value: "folder", label: m.form.startingPoint.folder },
+                    { value: "library", label: m.form.startingPoint.library },
+                    { value: "new_folder", label: m.form.startingPoint.newFolder }
+                  ] as const
+                ).map((option) => (
+                  <button
+                    aria-pressed={startingPoint === option.value}
+                    className={startingPoint === option.value ? "active" : ""}
+                    key={option.value}
+                    onClick={() => setStartingPoint(option.value)}
+                    type="button"
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {kind === "review" || startingPoint === "folder" ? (
+            <>
+              <p className="muted small">{m.form.step1Hint}</p>
+              {listing === null ? (
+                <Spinner />
+              ) : listing.enabled ? (
+                <FolderPicker
+                  browsing={busy === "browse"}
+                  disabled={busy !== ""}
+                  listing={listing}
+                  onBrowse={browseLocal}
+                  onUse={pickFolder}
+                  useHint=""
+                  useLabel={m.form.useThisFolder}
+                  working={busy === "pick"}
+                  workingLabel={m.form.usingFolder}
+                />
+              ) : (
+                <div className="callout callout--warning">
+                  <p>
+                    <strong>{m.form.disabledTitle}</strong> {m.form.disabledBody}
+                  </p>
+                </div>
+              )}
+
+              {source ? (
+                source.is_repo ? (
+                  <div className="card subtle" style={{ marginTop: "var(--space-3)" }}>
+                    <p className="mono small">
+                      <IconGitBranch size={14} /> {source.host_path} {m.form.branch(source.branch)} ·{" "}
+                      {m.form.head(source.head.slice(0, 8))}
+                    </p>
+                    {source.dirty ? (
+                      <div className="callout callout--warning">
+                        <p>
+                          <strong>{m.form.dirtyTitle(source.dirty_files.length)}</strong>{" "}
+                          {m.form.dirtyBody}
+                          <br />
+                          {source.dirty_files.slice(0, 10).map((file) => (
+                            <code key={file} style={{ display: "block" }}>
+                              {file}
+                            </code>
+                          ))}
+                          {source.dirty_files.length > 10
+                            ? m.form.andMore(source.dirty_files.length - 10)
+                            : null}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : source.snapshot && !source.snapshot_too_big && kind === "free" ? (
+                  <div className="card subtle" style={{ marginTop: "var(--space-3)" }}>
+                    <p className="mono small">
+                      <IconFolder size={14} /> {source.host_path}
+                    </p>
+                    <div className="callout">
+                      <p>{m.form.snapshotNotice(source.snapshot_files, formatBytes(source.snapshot_bytes))}</p>
+                    </div>
+                  </div>
+                ) : source.snapshot && source.snapshot_too_big ? (
                   <div className="callout callout--warning">
                     <p>
-                      <strong>{m.form.dirtyTitle(source.dirty_files.length)}</strong>{" "}
-                      {m.form.dirtyBody}
-                      <br />
-                      {source.dirty_files.slice(0, 10).map((file) => (
-                        <code key={file} style={{ display: "block" }}>
-                          {file}
-                        </code>
-                      ))}
-                      {source.dirty_files.length > 10
-                        ? m.form.andMore(source.dirty_files.length - 10)
-                        : null}
+                      <strong>{m.form.snapshotTooBig(formatBytes(source.snapshot_limit_bytes))}</strong>
                     </p>
+                    {source.snapshot_largest.map((entry) => (
+                      <code key={entry.path} style={{ display: "block" }}>
+                        {entry.path} — {formatBytes(entry.bytes)}
+                      </code>
+                    ))}
                   </div>
-                ) : null}
+                ) : (
+                  <p className="callout callout--warning">
+                    <span>{m.form.notARepo}</span>
+                  </p>
+                )
+              ) : null}
+            </>
+          ) : null}
 
-                <h2>{m.form.step2}</h2>
-                <div className="segmented" role="group" title={m.form.kindTip}>
-                  {(["free", "review"] as const).map((name) => (
-                    <button
-                      aria-pressed={kind === name}
-                      className={kind === name ? "active" : ""}
-                      key={name}
-                      onClick={() => setKind(name)}
-                      type="button"
-                    >
-                      {m.form.kind[name]}
-                    </button>
-                  ))}
-                </div>
+          {kind === "free" && startingPoint === "library" ? (
+            <div className="card subtle" style={{ marginTop: "var(--space-3)" }}>
+              <p className="muted small">{m.form.library.hint}</p>
+              {libraryItems === null ? (
+                <Spinner />
+              ) : libraryItems.length === 0 ? (
+                <p className="muted small">{m.form.library.empty}</p>
+              ) : (
+                <label className="field">
+                  <span>{m.form.library.label}</span>
+                  <select onChange={(event) => setLibraryRunId(event.target.value)} value={libraryRunId}>
+                    <option value="">{m.form.library.placeholder}</option>
+                    {libraryItems.map((item) => (
+                      <option key={item.run_id} value={item.run_id}>
+                        {item.title || item.run_id} ({item.run_id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          ) : null}
+
+          {kind === "free" && startingPoint === "new_folder" ? (
+            <div className="card subtle" style={{ marginTop: "var(--space-3)" }}>
+              <label className="field">
+                <span>{m.form.newFolder.label}</span>
+                <input
+                  onChange={(event) => setNewFolderName(event.target.value)}
+                  placeholder={m.form.newFolder.placeholder}
+                  type="text"
+                  value={newFolderName}
+                />
+                <span className="muted small">{m.form.newFolder.hint}</span>
+              </label>
+            </div>
+          ) : null}
+
+          {startingPointReady ? (
+            <div style={{ marginTop: "var(--space-3)" }}>
+              <h2>{m.form.step2}</h2>
 
                 {kind === "free" ? (
                   <>
@@ -637,19 +829,18 @@ export function AdhocTasks() {
                 <div className="button-row">
                   <button
                     className="primary"
-                    disabled={busy !== "" || (kind === "free" ? !prompt.trim() : !prNumber || !prHead.trim())}
+                    disabled={
+                      busy !== "" ||
+                      !startingPointReady ||
+                      (kind === "free" ? !prompt.trim() : !prNumber || !prHead.trim())
+                    }
                     onClick={() => void create()}
                     type="button"
                   >
                     {busy === "create" ? m.form.creating : m.form.create}
                   </button>
                 </div>
-              </div>
-            ) : (
-              <p className="callout callout--warning">
-                <span>{m.form.notARepo}</span>
-              </p>
-            )
+            </div>
           ) : null}
         </div>
       ) : null}
