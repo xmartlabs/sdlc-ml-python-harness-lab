@@ -62,6 +62,9 @@ semgrep-report.json
 # Benchmark active workspace (cleaned up by make bench-close; archived to data/runs/)
 /workspace/
 BENCH_CONTEXT.md
+# Log a case's patient.py leaves when it is run from the repo root instead of a
+# workspace (a workspace has its own git, where the grader needs .intake/).
+/.intake/
 
 # Milvus temps
 milvus/volumes/*
