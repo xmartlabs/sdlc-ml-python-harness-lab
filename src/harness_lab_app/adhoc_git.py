@@ -326,6 +326,10 @@ def build_change_patch(
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
+            # A rename is a deletion plus an addition here, so both paths are
+            # listed: `apply --numstat` names only the new path of a rename,
+            # and every check on the operator's folder reads that list.
+            "--no-renames",
             base,
             "--",
             ".",
@@ -529,6 +533,18 @@ def _apply_args(reverse: bool) -> list[str]:
     return args
 
 
+def _folder_env(repo: Path) -> dict[str, str]:
+    """Git env for the operator's folder: never look for a repository above it.
+
+    A folder without ``.git`` (ADR-0119) may sit inside another repository — a
+    library export lives in the lab's own ``data/exports/``. Discovering that
+    one, ``git apply`` would read every path as outside the current directory
+    and skip it, so ``--check`` would pass on a patch it never tried. For a
+    repository the ceiling changes nothing: its ``.git`` is in the folder.
+    """
+    return {**_config_env(), "GIT_CEILING_DIRECTORIES": str(repo.resolve().parent)}
+
+
 def _with_patch_file(patch: bytes, repo: Path, args: list[str]) -> tuple[int, str]:
     # Outside the repository on purpose: a temp file inside it would show up in
     # the operator's `git status` if anything interrupted the cleanup.
@@ -536,7 +552,7 @@ def _with_patch_file(patch: bytes, repo: Path, args: list[str]) -> tuple[int, st
         handle.write(patch if patch.endswith(b"\n") else patch + b"\n")
         name = handle.name
     try:
-        code, out, err = git_bytes([*args, name], repo, timeout=300)
+        code, out, err = _run([*args, name], repo, _folder_env(repo), 300, None)
     finally:
         os.unlink(name)
     return code, (err or out).decode("utf-8", errors="replace").strip()
@@ -567,8 +583,17 @@ def check_apply(
     *,
     reverse: bool = False,
     expected_hashes: dict[str, str] | None = None,
+    snapshot: bool = False,
 ) -> ApplyCheck:
-    """Everything that could go wrong, answered without writing anything."""
+    """Everything that could go wrong, answered without writing anything.
+
+    ``snapshot`` is a task imported from a folder without git (ADR-0119). There
+    is no ``git status`` to ask, so the guard is content: every file the patch
+    touches must still hold exactly what the task's snapshot holds
+    (``expected_hashes``, ``""`` = absent). Undo keeps its applied-hash guard.
+    """
+    if snapshot:
+        return _check_snapshot(repo, patch, reverse, expected_hashes)
     check = ApplyCheck()
     if not (repo / ".git").exists():
         check.blockers.append(f"{repo} is not a git repository (or is not mounted).")
@@ -635,16 +660,67 @@ def check_apply(
                 f"You have {len(check.dirty_files)} uncommitted change(s) in other "
                 "files; they are left as they are."
             )
-    if not check.blockers:
-        code, detail = _with_patch_file(patch, repo, [*_apply_args(reverse), "--check"])
-        if code != 0:
-            prefix = (
-                "The files no longer match the applied change, so it cannot be "
-                "undone automatically. Resolve it with git: "
+    _fits(check, repo, patch, reverse)
+    check.can_apply = not check.blockers
+    return check
+
+
+def _fits(
+    check: ApplyCheck, repo: Path, patch: bytes, reverse: bool, by: str = "with git"
+) -> None:
+    """``git apply --check``, once nothing else refused."""
+    if check.blockers:
+        return
+    code, detail = _with_patch_file(patch, repo, [*_apply_args(reverse), "--check"])
+    if code != 0:
+        prefix = (
+            "The files no longer match the applied change, so it cannot be "
+            f"undone automatically. Resolve it {by}: "
+            if reverse
+            else "The change does not fit your current files: "
+        )
+        check.blockers.append(prefix + detail[-600:])
+
+
+def _check_snapshot(
+    repo: Path,
+    patch: bytes,
+    reverse: bool,
+    expected_hashes: dict[str, str] | None,
+) -> ApplyCheck:
+    """The checks for a folder without git: content against the snapshot."""
+    check = ApplyCheck()
+    if not repo.is_dir():
+        check.blockers.append(f"{repo} is not a folder (or is not mounted).")
+        check.can_apply = False
+        return check
+    if not patch.strip():
+        check.blockers.append("The change is empty: there is nothing to apply.")
+        check.can_apply = False
+        return check
+    touched = [item.path for item in summarize_patch(patch)]
+    if not touched:
+        check.blockers.append("The change lists no files git can read.")
+    if expected_hashes is None:
+        check.blockers.append(
+            "The task's snapshot could not be read, so the lab cannot tell "
+            "whether you edited these files since."
+        )
+    else:
+        paths = list(expected_hashes) if reverse else touched
+        now = file_hashes(repo, paths)
+        changed = sorted(p for p in paths if now.get(p) != expected_hashes.get(p, ""))
+        if changed:
+            shown = ", ".join(changed[:10])
+            check.blockers.append(
+                "These files changed since the change was applied, so undoing it "
+                f"could discard your edits: {shown}."
                 if reverse
-                else "The change does not fit your current files: "
+                else "These files changed since the task was created, so applying "
+                f"could overwrite your edits: {shown}. Start a new task from the "
+                "folder as it is now."
             )
-            check.blockers.append(prefix + detail[-600:])
+    _fits(check, repo, patch, reverse, by="by hand")
     check.can_apply = not check.blockers
     return check
 
@@ -656,10 +732,16 @@ def apply_patch(
     *,
     reverse: bool = False,
     expected_hashes: dict[str, str] | None = None,
+    snapshot: bool = False,
 ) -> ApplyCheck:
     """Check, then apply (or reverse) the patch to the working tree only."""
     check = check_apply(
-        repo, patch, base_commit, reverse=reverse, expected_hashes=expected_hashes
+        repo,
+        patch,
+        base_commit,
+        reverse=reverse,
+        expected_hashes=expected_hashes,
+        snapshot=snapshot,
     )
     if not check.can_apply:
         return check
@@ -691,9 +773,11 @@ def already_applied(repo: Path, patch: bytes) -> bool:
 def main(argv: list[str] | None = None) -> int:
     """Two entry points, one JSON object on stdout.
 
-    ``adhoc_git.py <check|apply|undo> <repo> <patch-file> [base] [hashes-json]``
-    — exit 0 when the operation went through (or, for ``check``, would), 1 when
-    refused.
+    ``adhoc_git.py <check|apply|undo> <repo> <patch-file> [base] [hashes-json]
+    [snapshot]`` — exit 0 when the operation went through (or, for ``check``,
+    would), 1 when refused. ``snapshot`` marks a folder without git (ADR-0119):
+    ``hashes-json`` then holds the snapshot's hashes for ``check``/``apply``,
+    and the applied hashes for ``undo`` as always.
 
     ``adhoc_git.py build <workspace> <base_commit> <out-patch> [diff-from]`` —
     writes the patch bytes; exit 0 on success.
@@ -718,14 +802,26 @@ def main(argv: list[str] | None = None) -> int:
     expected: dict[str, str] | None = None
     if len(args) > 4 and args[4]:
         expected = json.loads(args[4])
+    snapshot = len(args) > 5 and args[5] == "snapshot"
     patch = patch_file.read_bytes()
     reverse = action == "undo"
     try:
         if action == "check":
-            result = check_apply(repo, patch, base_commit)
+            result = check_apply(
+                repo,
+                patch,
+                base_commit,
+                expected_hashes=expected if snapshot else None,
+                snapshot=snapshot,
+            )
         else:
             result = apply_patch(
-                repo, patch, base_commit, reverse=reverse, expected_hashes=expected
+                repo,
+                patch,
+                base_commit,
+                reverse=reverse,
+                expected_hashes=expected,
+                snapshot=snapshot,
             )
             if not result.can_apply and not reverse and already_applied(repo, patch):
                 # A redelivered apply: the folder already holds this change.

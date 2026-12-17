@@ -41,6 +41,7 @@ const MESSAGES = defineMessages({
     reviewsPr: (pr: string, base: string) => `Reviews ${pr} · range ${base}…HEAD`,
     headMoved: (n: number) =>
       `Your repo moved ${n} commits since this task was created: applying may conflict.`,
+    snapshotFolder: (hostPath: string) => `Imported copy (no git) · ${hostPath}`,
     runWith: "Run with…",
     launch: "Run",
     launching: "Launching…",
@@ -118,6 +119,7 @@ const MESSAGES = defineMessages({
     reviewsPr: (pr: string, base: string) => `Revisa ${pr} · rango ${base}…HEAD`,
     headMoved: (n: number) =>
       `Tu repo avanzó ${n} commits desde que se creó esta tarea: aplicar puede generar conflictos.`,
+    snapshotFolder: (hostPath: string) => `Copia importada (sin git) · ${hostPath}`,
     runWith: "Correr con…",
     launch: "Correr",
     launching: "Lanzando…",
@@ -374,7 +376,9 @@ export function AdhocTaskDetailPage() {
         <div>
           <h1>{task.title || task.task_id}</h1>
           <p className="mono small">
-            {m.folder}: {task.host_path} · {task.branch} · {m.baseCommit} {task.base_commit.slice(0, 8)}
+            {source.snapshot
+              ? m.snapshotFolder(task.host_path)
+              : `${m.folder}: ${task.host_path} · ${task.branch} · ${m.baseCommit} ${task.base_commit.slice(0, 8)}`}
           </p>
           {task.pr_ref ? (
             <p className="mono small">{m.reviewsPr(task.pr_ref, (task.pr_base_ref ?? "").slice(0, 8))}</p>
@@ -398,7 +402,7 @@ export function AdhocTaskDetailPage() {
 
       {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
 
-      {(source.head_moved_by ?? 0) > 0 ? (
+      {!source.snapshot && (source.head_moved_by ?? 0) > 0 ? (
         <div className="callout callout--warning">
           <p>{m.headMoved(source.head_moved_by ?? 0)}</p>
         </div>

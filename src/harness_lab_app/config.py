@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     # throwaway run of this image: it needs git and Python, nothing else.
     adhoc_retention_days: int = 7
     adhoc_apply_image: str = "harness-lab-worker:latest"
+    # A folder without git is imported as a copy (ADR-0119); a larger one is
+    # refused, naming its largest subfolders. Dependency and cache folders
+    # are skipped and do not count.
+    adhoc_snapshot_max_mb: int = 2048
 
     # Session auth (ADR-0015). The password hash, session secret and TTL are read
     # from `.env` per request (see session_middleware) so `make set-password`

@@ -186,12 +186,13 @@ def test_creating_a_task_copies_and_pins_without_touching_the_folder(session, la
     assert _git(lab["repo"], "status", "--porcelain") == before
 
 
-def test_a_task_needs_a_prompt_and_a_repository(session, lab):
+def test_a_task_needs_a_prompt_and_one_starting_point(session, lab):
     with pytest.raises(AdhocError):
         AdhocService(session).create_task("shop", "   ")
-    (lab["repo"].parent / "notes").mkdir()
-    with pytest.raises(AdhocError, match="not a git repository"):
-        AdhocService(session).create_task("notes", "do it")
+    with pytest.raises(AdhocError, match="from one place"):
+        AdhocService(session).create_task("", "do it")
+    with pytest.raises(AdhocError, match="from one place"):
+        AdhocService(session).create_task("shop", "do it", new_folder="fresh")
 
 
 def test_a_path_outside_the_sources_root_is_refused(session, lab):
@@ -267,7 +268,7 @@ def test_apply_and_undo_go_through_the_folder_lease(session, lab, monkeypatch):
     run_id = _launch(session, task)
     _simulate_run(session, lab, run_id)
     AdhocService(session).finalize_run(run_id)
-    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda _source: _null_context())
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
 
     check = AdhocService(session).apply_check(run_id)
     assert check["can_apply"], check["blockers"]
@@ -311,7 +312,7 @@ def test_a_refused_apply_leaves_the_folder_and_records_why(session, lab, monkeyp
     _simulate_run(session, lab, run_id)
     AdhocService(session).finalize_run(run_id)
     (lab["repo"] / "app.py").write_text("my work in progress\n")
-    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda _source: _null_context())
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
 
     _apply(session, run_id, undo=False)
 
@@ -341,7 +342,7 @@ def test_an_applied_change_cannot_be_discarded(session, lab, monkeypatch):
     run_id = _launch(session, task)
     _simulate_run(session, lab, run_id)
     AdhocService(session).finalize_run(run_id)
-    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda _source: _null_context())
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
     _apply(session, run_id, undo=False)
 
     with pytest.raises(AdhocConflictError, match="Undo"):
@@ -483,17 +484,7 @@ def _apply(session: Session, run_id: str, undo: bool) -> None:
     """The worker task's body, on the subprocess backend (no docker)."""
     service = AdhocService(session)
     service.begin_apply(run_id, undo=undo)
-    row = service.get_adhoc_run(run_id)
-    task = service.get_task(row.task_id)
-    expected = dict(row.applied_hashes or {}) if undo else None
-    with adhoc_apply.folder_lease(task.source_path):
-        result = adhoc_apply.apply_locally(
-            "undo" if undo else "apply",
-            task.source_path,
-            run_id,
-            task.base_commit,
-            expected,
-        )
+    result = adhoc_apply.perform(service, run_id, undo)
     ok = bool(result.get("can_apply"))
     service.finish_apply(
         run_id,
@@ -600,7 +591,7 @@ def test_undo_after_an_edit_is_refused_and_the_change_stays_applied(
     run_id = _launch(session, task)
     _simulate_run(session, lab, run_id)
     AdhocService(session).finalize_run(run_id)
-    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda _source: _null_context())
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
     _apply(session, run_id, undo=False)
     (lab["repo"] / "test_app.py").write_text("# my edit\n")
 
@@ -700,7 +691,7 @@ def test_an_applied_run_past_retention_keeps_only_its_patch(session, lab, monkey
     run_id = _launch(session, task)
     _simulate_run(session, lab, run_id)
     AdhocService(session).finalize_run(run_id)
-    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda _source: _null_context())
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
     _apply(session, run_id, undo=False)
     row = session.exec(select(AdhocRun).where(AdhocRun.run_id == run_id)).one()
     row.created_at = row.created_at.replace(year=row.created_at.year - 1)
@@ -1027,3 +1018,223 @@ def test_the_repo_slug_reads_ssh_host_aliases(tmp_path):
     _git(repo, "remote", "add", "origin", "git@github-work:Acme-Corp/ivy-backend.git")
 
     assert adhoc_service._repo_slug(repo) == "Acme-Corp/ivy-backend"
+
+
+# ---------------------------------------------------------------------------
+# Folders without git (ADR-0119)
+# ---------------------------------------------------------------------------
+
+
+def _plain_folder(root: Path, name: str = "notes") -> Path:
+    """A folder with no .git: sources, a secret, an install and a build."""
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "app.py").write_text("def total(items):\n    return sum(items)\n")
+    (folder / "README.md").write_text("# notes\n")
+    (folder / ".env").write_text("TOKEN=secret\n")
+    (folder / ".env.example").write_text("TOKEN=\n")
+    (folder / "node_modules").mkdir()
+    (folder / "node_modules" / "dep.js").write_text("x\n")
+    (folder / ".gitignore").write_text("build/\n")
+    (folder / "build").mkdir()
+    (folder / "build" / "out.txt").write_text("built\n")
+    return folder
+
+
+def _tracked(checkout: Path) -> set[str]:
+    return set(_git(checkout, "ls-files").splitlines())
+
+
+def test_a_folder_without_git_is_imported_as_a_snapshot(session, lab):
+    folder = _plain_folder(lab["repo"].parent)
+
+    task = AdhocService(session).create_task("notes", "Handle an empty list.")
+
+    assert task.snapshot is True
+    assert task.source_root == "local"
+    assert task.branch == ""
+    assert task.host_path == "/Users/dev/code/notes"
+    copy = lab["settings"].checkouts_dir / task.task_id
+    assert _git(copy, "rev-parse", "HEAD") == task.base_commit
+    assert _git(copy, "log", "-1", "--format=%an") == "harness-lab"
+    # Sources and templates go in; secrets, installs and ignored builds do not.
+    assert _tracked(copy) == {"app.py", "README.md", ".env.example", ".gitignore"}
+    assert not (copy / ".env").exists()
+    # The operator's folder is only read.
+    assert not (folder / ".git").exists()
+    target = session.exec(
+        select(TargetRepository).where(TargetRepository.target_id == task.task_id)
+    ).one()
+    assert target.repository_url.startswith("https://local.invalid/")
+    assert target.checkout_path == str(copy)
+
+
+def test_inspecting_a_folder_without_git_reports_the_snapshot_size(session, lab):
+    _plain_folder(lab["repo"].parent)
+
+    info = adhoc_service.inspect_source("notes")
+
+    assert info["is_repo"] is False
+    assert info["snapshot"] is True
+    assert info["snapshot_too_big"] is False
+    # node_modules and .env are not copied, so they do not count.
+    assert info["snapshot_files"] == 5
+    assert info["snapshot_limit_bytes"] == 2048 * 1024 * 1024
+
+
+def test_a_folder_over_the_snapshot_limit_is_refused_naming_its_largest(
+    session, lab, monkeypatch
+):
+    folder = _plain_folder(lab["repo"].parent)
+    (folder / "assets").mkdir()
+    (folder / "assets" / "big.bin").write_bytes(b"\0" * (2 * 1024 * 1024))
+    monkeypatch.setattr(lab["settings"], "adhoc_snapshot_max_mb", 1)
+
+    with pytest.raises(AdhocError, match=r"too big to import.*assets \(2 MB\)"):
+        AdhocService(session).create_task("notes", "do it")
+    assert not list(lab["settings"].checkouts_dir.glob("adhoc-*"))
+
+
+def test_a_new_empty_folder_starts_a_task_in_the_exports(session, lab):
+    task = AdhocService(session).create_task("", "Start a game.", new_folder="game")
+
+    folder = lab["settings"].exports_dir / "game"
+    assert folder.is_dir() and not any(folder.iterdir())
+    assert task.source_root == "exports"
+    assert task.source_path == "game"
+    assert task.snapshot is True
+    assert task.host_path == "/Users/dev/lab/data/exports/game"
+    copy = lab["settings"].checkouts_dir / task.task_id
+    assert _tracked(copy) == set()
+
+    with pytest.raises(AdhocError, match="already exists"):
+        AdhocService(session).create_task("", "again", new_folder="game")
+    for bad in ("../game", "a/b", ".hidden", "x" * 81):
+        with pytest.raises(AdhocError, match="folder name"):
+            AdhocService(session).create_task("", "again", new_folder=bad)
+
+
+def test_a_kept_run_starts_a_task_from_a_fresh_export(session, lab, monkeypatch):
+    from harness_lab_app import library_service
+
+    exported: list[str] = []
+
+    def fake_export(_self, run_id: str) -> dict:
+        target = lab["settings"].exports_dir / f"{run_id}-20261217-120000"
+        target.mkdir(parents=True)
+        (target / "index.html").write_text("<canvas></canvas>\n")
+        exported.append(run_id)
+        return {"folder": target.name}
+
+    monkeypatch.setattr(library_service.LibraryService, "export", fake_export)
+
+    task = AdhocService(session).create_task(
+        "", "Add a drone.", library_run_id="opencity-web-v1-REF-001"
+    )
+
+    assert exported == ["opencity-web-v1-REF-001"]
+    assert task.source_root == "exports"
+    assert task.source_path == "opencity-web-v1-REF-001-20261217-120000"
+    assert task.snapshot is True
+    copy = lab["settings"].checkouts_dir / task.task_id
+    assert _tracked(copy) == {"index.html"}
+
+
+def test_a_run_that_is_not_kept_cannot_start_a_task(session, lab):
+    with pytest.raises(AdhocError, match="not in the library"):
+        AdhocService(session).create_task("", "do it", library_run_id="nope-K-001")
+
+
+def test_a_pr_review_still_needs_a_git_folder(session, lab):
+    _plain_folder(lab["repo"].parent)
+    with pytest.raises(AdhocError, match="needs one"):
+        AdhocService(session).create_task("notes", "review", head_ref="pr-1")
+    with pytest.raises(AdhocError, match="needs a git folder"):
+        AdhocService(session).create_task("", "review", new_folder="x", head_ref="pr-1")
+
+
+def test_a_snapshot_change_applies_to_the_plain_folder_and_undoes(
+    session, lab, monkeypatch
+):
+    folder = _plain_folder(lab["repo"].parent)
+    task = AdhocService(session).create_task("notes", "Handle an empty list.")
+    run_id = _launch(session, task)
+    _simulate_run(session, lab, run_id)
+    AdhocService(session).finalize_run(run_id)
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
+
+    check = AdhocService(session).apply_check(run_id)
+    assert check["can_apply"], check["blockers"]
+    command = AdhocService(session).patch(run_id)["apply_command"]
+    assert command.startswith(
+        "GIT_CEILING_DIRECTORIES=/Users/dev/code git -C /Users/dev/code/notes apply "
+    )
+
+    _apply(session, run_id, undo=False)
+    assert "items or []" in (folder / "app.py").read_text()
+    assert (folder / "test_app.py").is_file()
+    assert not (folder / ".git").exists()
+    assert (folder / ".env").read_text() == "TOKEN=secret\n"
+    assert AdhocService(session).run_record(run_id)["apply_state"] == "applied"
+
+    _apply(session, run_id, undo=True)
+    assert "items or []" not in (folder / "app.py").read_text()
+    assert not (folder / "test_app.py").exists()
+    assert AdhocService(session).run_record(run_id)["apply_state"] == "undone"
+
+
+def test_a_snapshot_change_is_refused_once_a_touched_file_was_edited(
+    session, lab, monkeypatch
+):
+    folder = _plain_folder(lab["repo"].parent)
+    task = AdhocService(session).create_task("notes", "Handle an empty list.")
+    run_id = _launch(session, task)
+    _simulate_run(session, lab, run_id)
+    AdhocService(session).finalize_run(run_id)
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
+    # The operator keeps working: a comment that still lets the hunk fit.
+    (folder / "app.py").write_text("def total(items):\n    return sum(items)\n# mine\n")
+
+    check = AdhocService(session).apply_check(run_id)
+    assert not check["can_apply"]
+    assert "changed since the task was created" in " ".join(check["blockers"])
+
+    _apply(session, run_id, undo=False)
+    row = AdhocService(session).get_adhoc_run(run_id)
+    assert row.apply_state == "failed"
+    assert "app.py" in row.apply_error
+    assert (folder / "app.py").read_text().endswith("# mine\n")
+    assert not (folder / "test_app.py").exists()
+
+
+def test_a_snapshot_task_in_the_exports_applies_there(session, lab, monkeypatch):
+    task = AdhocService(session).create_task("", "Start.", new_folder="game")
+    run_id = _launch(session, task)
+    _simulate_run(session, lab, run_id)
+    AdhocService(session).finalize_run(run_id)
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
+
+    _apply(session, run_id, undo=False)
+
+    folder = lab["settings"].exports_dir / "game"
+    assert (folder / "app.py").read_text().startswith("def total")
+    assert AdhocService(session).run_record(run_id)["apply_state"] == "applied"
+    detail = AdhocService(session).task_detail(task.task_id)
+    assert detail["source"]["snapshot"] is True
+    assert detail["source"]["head_moved_by"] is None
+
+
+def test_a_snapshot_task_whose_copy_is_gone_refuses_to_apply(session, lab, monkeypatch):
+    import shutil
+
+    _plain_folder(lab["repo"].parent)
+    task = AdhocService(session).create_task("notes", "Handle an empty list.")
+    run_id = _launch(session, task)
+    _simulate_run(session, lab, run_id)
+    AdhocService(session).finalize_run(run_id)
+    monkeypatch.setattr(adhoc_apply, "folder_lease", lambda *_folder: _null_context())
+    shutil.rmtree(lab["settings"].checkouts_dir / task.task_id)
+
+    AdhocService(session).begin_apply(run_id)
+    with pytest.raises(adhoc_apply.ApplyRefused, match="snapshot is gone"):
+        adhoc_apply.perform(AdhocService(session), run_id, undo=False)
