@@ -1,0 +1,167 @@
+task_id: opencity-web-v1
+version: "1"
+status: active
+category: game-web-3d
+tags: [threejs, 3d, game, open-world, openstreetmap, web, frontier, graded, ships-tests]
+
+description: >
+  Build an open-world 3D city game for the browser with Three.js, generated at
+  runtime from real map data: Montevideo's Ciudad Vieja from OpenStreetMap,
+  buildings extruded from their footprints to their heights, streets from road
+  centrelines, a player who walks the city in third person and drives cars,
+  ambient traffic that follows the roads, and a minimap. The browser sibling of
+  opencity3d-v1. Graded by a shipped grader on a held-out neighbourhood generated
+  for each run (ADR-0078), in headless Chromium, so the game must build any map
+  in the format, not only the one it was given. The prompt also asks for the
+  look of a modern game; that is judged from stills, never by a check.
+
+subject_repo: ml-python-base
+base_commit: 97338ea2747f24d49a6962fb07e2aa5f63f478b3
+
+target_level: 10
+complexity: frontier
+
+# The shared runner image: it already ships Playwright and Chromium, which
+# renders WebGL 2 on the CPU. No image of its own.
+entry_point: index.html
+
+# The page the run's Play tab opens, served from a copy of the workspace.
+play_web: index.html
+
+# Shown on the run's Play tab next to the running game (ADR-0078).
+play_guide:
+  goal: "Explore Montevideo's Ciudad Vieja, built from OpenStreetMap, on foot and by car."
+  controls:
+    - "Walk": "W / A / S / D or the arrow keys"
+    - "Run": "hold Shift"
+    - "Get in / out of a car": "E (next to a car)"
+    - "Drive": "W / S to accelerate and brake, A / D to steer"
+  tips:
+    - "Click the game once so it gets the keyboard."
+    - "The minimap shows where you are; traffic follows the real streets."
+    - "The game renders in your browser. Add ?quality=low to the address if it is slow."
+
+# Each phase is expected to finish within this many minutes (ADR-0080). Past it
+# the run is flagged slow on its page; `on_slow: wait` keeps it running until a
+# person chooses.
+phase_budget_minutes: 75
+on_slow: wait
+# The ceiling for the whole run: five phases may take longer than the lab's
+# two-hour default, and the phases above are what is watched closely.
+run_timeout_minutes: 360
+
+# Copied into the empty workspace before the agent runs (ADR-0068): the map,
+# the vendored Three.js, the asset kit and the static server. The grader reads
+# the same directory: the held-out map is generated from its map, and `own_code`
+# compares the workspace with it.
+starter: benchmarks/opencity-web-v1/starter
+
+# Five phases, one step each (ADR-0079). Phase 1 is the case prompt itself.
+phases:
+  - benchmarks/opencity-web-v1/phases/phase-2-on-foot.md
+  - benchmarks/opencity-web-v1/phases/phase-3-vehicles.md
+  - benchmarks/opencity-web-v1/phases/phase-4-living-city.md
+  - benchmarks/opencity-web-v1/phases/phase-5-finish.md
+
+# What grades the agent stays out of its container (ADR-0079). The starter
+# stays readable: the agent needs it.
+agent_hidden:
+  - benchmarks/opencity-web-v1/grader/
+  - benchmarks/opencity-web-v1/scoring.md
+  - benchmarks/opencity-web-v1/README.md
+
+validation: objective
+validation_note: >
+  The grader in benchmarks/opencity-web-v1/grader/ is the grade. The first
+  command is the tamper guard over the grader and the starter; the second builds
+  this run's held-out map (a random, rotated, re-tagged window of the Ciudad
+  Vieja extract, seeded with the run id) and its probes, serves a copy of the
+  workspace with the lab's own server, opens the page in headless Chromium at
+  1280x720 three times (the City API at quality=low with the ticks driven by
+  hand, the page with the held-out map and real key presses, and stills at full
+  quality) and stores the raw answers in <workspace>/.lab-grade/. It fails only
+  when there is no index.html. Each of the 44 checks after it is its own
+  command, deciding one behaviour against the map file with plain geometry
+  (point in polygon, distance to a centreline), so test_pass_rate and the
+  per-step reward have 44 steps of resolution. A check exits 124 (inconclusive)
+  only when the lab could not measure it. The stills in .lab-grade/captures/ are
+  for a later judgement of the looks and decide no check.
+
+validation_commands:
+  - "git -C /app diff --quiet HEAD -- benchmarks/opencity-web-v1/grader benchmarks/opencity-web-v1/starter && test -z \"$(git -C /app status --porcelain -- benchmarks/opencity-web-v1/grader benchmarks/opencity-web-v1/starter)\""
+  - "cd {workspace} && timeout 900 python /app/benchmarks/opencity-web-v1/grader/grade.py harvest \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check contract \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check own_code \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check renderer \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check input_actions \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check default_map \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check heldout_loads \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check bad_map \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check building_count \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check building_heights \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check building_info \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check buildings_group \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check footprints_placed \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check roof_raycast \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check street_raycast \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check footprint_shape \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check collision_geometry \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check ground_uses_physics \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check map_argument \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check roofs_from_above \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check city_visible \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check step_ticks \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check spawn \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check teleport \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check walk \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check sprint \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check walls_block \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check scene_loads \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check camera_follows \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check keyboard_walk \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check enter_vehicle \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check drive \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check brake \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check steering \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check drive_blocked \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check exit_vehicle \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check keyboard_drive \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check traffic_spawn \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check traffic_moves \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check traffic_on_roads \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check traffic_not_in_buildings \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check minimap_marker \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check minimap \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check attribution \"$PWD\" {run_id}"
+  - "cd {workspace} && timeout 120 python /app/benchmarks/opencity-web-v1/grader/grade.py check frame_time \"$PWD\" {run_id}"
+files_forbidden:
+  - benchmarks/opencity-web-v1/grader/grade.py
+  - benchmarks/opencity-web-v1/grader/harvest.py
+
+constraints:
+  - One page, index.html at the workspace root, served over HTTP; Three.js from the vendored copy through the import map
+  - The city is built at runtime from the map file; any map in the format must load
+  - Only the agent's own code, the vendored library and the asset kit; no CDN, package manager, node_modules, bundler output or downloads
+  - THREE.WebGLRenderer on a canvas that fills the window; quality=low must render on the CPU; a fixed 1/60 s tick; no physics library
+  - vendor/, assets/kit/, tools/ and data/ stay exactly as shipped
+  - Do not edit the shipped grader
+
+success_criteria:
+  level_0: no index.html, or nothing that loads
+  level_2: window.City exists with its contract, own code only, a WebGL 2 renderer that fills the window, exact ticks, the key bindings
+  level_4: any map loads; buildings are built with the right count, ids, heights and placement, and bad maps are refused
+  level_5: the built city is solid where the map says — roofs and streets by a ray onto staticWorld, true footprint shapes, rendered roofs match from above
+  level_6: the player spawns on a street, teleports, walks and sprints, and walls stop them
+  level_7: the page follows the player with a third-person camera and the keyboard walks
+  level_8: cars are entered, driven, braked, steered and stopped by walls, by API and by keyboard
+  level_9: ambient traffic drives the roads and never through buildings; the minimap tracks the player
+  level_10: the whole game together — the attribution on screen, the frame budget kept on the full city at quality=low
+
+# Exactly two variants (ADR-0047): the task, and the task plus the harness.
+# `harness` is `_harness_preamble.md` concatenated onto `prompt_default.md`;
+# regenerate with `make prompts`.
+prompts:
+  default: benchmarks/opencity-web-v1/prompt_default.md
+  harness: benchmarks/opencity-web-v1/prompt_harness.md
+
+scoring_rubric: benchmarks/opencity-web-v1/scoring.md

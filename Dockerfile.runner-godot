@@ -3,24 +3,32 @@
 # `runner_image: harness-lab-runner-godot:latest` in its task.yaml; every other
 # case keeps running in the lean shared image, which this file never changes.
 #
-# Godot runs two ways in here, and a grader needs both:
+# Godot runs four ways in here. A grader needs the first two and only those:
 #   godot --headless ...   logic only, no renderer: rules, physics, input.
 #   godot-render ...       a real OpenGL 3.3 context on Xvfb + Mesa llvmpipe, so
 #                          screenshots and pixel checks work with no GPU. Under
 #                          --headless `RenderingServer.frame_post_draw` never
 #                          fires, so anything that reads pixels must use this.
-# Both work with no network, cap_drop=ALL and a 4 GB limit (the hardened
+#   godot-render-forward   the Forward+ renderer on Mesa lavapipe (CPU Vulkan),
+#                          for a project that also has a high-end path. About
+#                          10 s to start, then 0.05 to 0.3 s per frame at 720p
+#                          depending on the effects: stills and movies, not
+#                          play. Graders keep using godot-render (ADR-0118).
+#   godot-movie            a frame-by-frame movie from godot-render-forward,
+#                          encoded to an H.264 mp4. For a person to watch.
+# All of them work with no network, cap_drop=ALL and a 4 GB limit (the hardened
 # validation lane), measured on arm64 and expected on amd64.
 ARG BASE_IMAGE=harness-lab-runner:latest
 FROM ${BASE_IMAGE}
 
 # xvfb/xauth: a virtual display. libgl1-mesa-dri + libglx-mesa0 + libegl1:
 # Mesa's llvmpipe, the CPU OpenGL driver Godot's Compatibility renderer uses.
+# mesa-vulkan-drivers: lavapipe, the CPU Vulkan driver Forward+ needs.
 # The X client libraries are what the official Linux build links against.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         unzip xvfb xauth \
-        libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 \
+        libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 mesa-vulkan-drivers \
         libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0 \
         libfontconfig1 libasound2 libpulse0 libdbus-1-3 libudev1 \
     && rm -rf /var/lib/apt/lists/*
@@ -49,6 +57,53 @@ RUN printf '%s\n' \
         '    godot --rendering-driver opengl3 --audio-driver Dummy "$@"' \
         > /usr/local/bin/godot-render \
     && chmod +x /usr/local/bin/godot-render
+
+# `godot-render-forward <godot args>`: the same, on Forward+ over lavapipe.
+RUN printf '%s\n' \
+        '#!/bin/sh' \
+        '# Godot Forward+ on Xvfb + Mesa lavapipe (CPU Vulkan), no audio. Slow: stills.' \
+        'exec xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp" \' \
+        '    godot --rendering-method forward_plus --rendering-driver vulkan --audio-driver Dummy "$@"' \
+        > /usr/local/bin/godot-render-forward \
+    && chmod +x /usr/local/bin/godot-render-forward
+
+# An H.264 encoder for `godot-movie`. The imageio-ffmpeg wheel carries one
+# static ffmpeg binary and no dependency. The layer is 51 MB on arm64
+# (measured 2026-12-16); the amd64 wheel unpacks to 76 MB. Debian's ffmpeg
+# package would add 181 MB in 113 packages. Pinned on purpose: 0.8.2 ships a
+# 131 MB binary on arm64. `ffmpeg` is linked onto the PATH.
+ARG IMAGEIO_FFMPEG_VERSION=0.7.0
+RUN uv pip install --python /opt/venv/bin/python --no-cache \
+        "imageio-ffmpeg==${IMAGEIO_FFMPEG_VERSION}" \
+    && ln -s "$(/opt/venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" \
+        /usr/local/bin/ffmpeg \
+    && ffmpeg -hide_banner -encoders | grep -q libx264
+
+# `godot-movie OUT.mp4 FRAMES <godot args>`: record FRAMES frames with
+# `--write-movie`, which renders every frame however long it takes, then encode
+# them. Godot writes lossless PNG frames to a temporary directory (about 170 KB
+# each at 720p), ffmpeg turns them into H.264, and the frames are removed.
+# GODOT_MOVIE_FPS sets the frame rate (30). GODOT_MOVIE_RENDERER=godot-render
+# records on the Compatibility renderer instead. Never used by a grader.
+RUN printf '%s\n' \
+        '#!/bin/sh' \
+        '# A frame-by-frame Godot movie as an H.264 mp4. Offline: for a person to watch.' \
+        'set -eu' \
+        'if [ "$#" -lt 2 ]; then' \
+        '    echo "usage: godot-movie OUT.mp4 FRAMES [godot args]" >&2' \
+        '    exit 2' \
+        'fi' \
+        'out="$1"; frames="$2"; shift 2' \
+        'fps="${GODOT_MOVIE_FPS:-30}"' \
+        'tmp="$(mktemp -d)"' \
+        'cleanup() { rm -rf "$tmp"; }' \
+        'trap cleanup EXIT' \
+        '"${GODOT_MOVIE_RENDERER:-godot-render-forward}" \' \
+        '    --write-movie "$tmp/f.png" --fixed-fps "$fps" --quit-after "$frames" "$@"' \
+        'ffmpeg -nostdin -loglevel error -y -framerate "$fps" -i "$tmp/f%08d.png" \' \
+        '    -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart "$out"' \
+        > /usr/local/bin/godot-movie \
+    && chmod +x /usr/local/bin/godot-movie
 
 # Godot writes its editor/user data under $HOME; the hardened lane sets
 # HOME=/tmp, the agent lane keeps root's. Neither needs anything baked here.

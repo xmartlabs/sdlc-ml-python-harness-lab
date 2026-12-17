@@ -7,12 +7,21 @@ import { Spinner } from "./Spinner";
 
 type SandboxPanelProps = {
   runId: string;
-  kind: "terminal" | "desktop" | "play";
+  kind: SandboxRecord["kind"];
 };
+
+// A web game is code a model wrote, running in the operator's browser
+// (ADR-0117). The frame gets scripts and pointer lock and nothing else: never
+// `allow-same-origin`, so the page keeps an opaque origin with no cookies and
+// no storage. The server sends the same policy as a header, so the page is
+// just as isolated when it is opened in a tab of its own.
+const WEB_FRAME_SANDBOX = "allow-scripts allow-pointer-lock";
+// What a game may ask the browser for; everything else stays with the lab.
+const WEB_FRAME_ALLOW = "fullscreen; gamepad; autoplay";
 
 const MESSAGES = defineMessages({
   en: {
-    kindLabel: { terminal: "Terminal", desktop: "Desktop", play: "Play" },
+    kindLabel: { terminal: "Terminal", desktop: "Desktop", play: "Play", web: "Play" },
     hints: {
       terminal:
         "A shell in a container with a copy of this run's workspace. Try: " +
@@ -23,9 +32,15 @@ const MESSAGES = defineMessages({
       play:
         "The game this run built, started for you on a desktop in your browser. " +
         "It renders on the CPU, so heavy scenes run slower than on a real GPU. " +
-        "If it closes, a window shows why; the terminal underneath can relaunch it."
+        "If it closes, a window shows why; the terminal underneath can relaunch it.",
+      web:
+        "The game this run built, served from a copy of its workspace and running in " +
+        "your own browser. The page is isolated: it cannot read your cookies or storage, " +
+        "and it cannot call the lab or any other site."
     },
     openInTab: "Open in tab",
+    openInNewTab: "Open in a new tab",
+    webFocus: "Click the game once so it gets the keyboard.",
     stop: "Stop",
     starting: "Starting…",
     launch: "Launch",
@@ -36,7 +51,7 @@ const MESSAGES = defineMessages({
       `No ${label} running. Click Launch to open a sandbox with a copy of this run's workspace.`
   },
   es: {
-    kindLabel: { terminal: "Terminal", desktop: "Escritorio", play: "Jugar" },
+    kindLabel: { terminal: "Terminal", desktop: "Escritorio", play: "Jugar", web: "Jugar" },
     hints: {
       terminal:
         "Una terminal en un contenedor con una copia del workspace de esta corrida. " +
@@ -47,9 +62,15 @@ const MESSAGES = defineMessages({
       play:
         "El juego que construyó esta corrida, abierto en un escritorio en tu navegador. " +
         "Se renderiza en la CPU, así que las escenas pesadas van más lentas que con una " +
-        "GPU real. Si se cierra, una ventana muestra por qué; la terminal de abajo lo relanza."
+        "GPU real. Si se cierra, una ventana muestra por qué; la terminal de abajo lo relanza.",
+      web:
+        "El juego que construyó esta corrida, servido desde una copia de su workspace y " +
+        "corriendo en tu propio navegador. La página está aislada: no puede leer tus " +
+        "cookies ni tu almacenamiento, ni llamar al lab ni a otro sitio."
     },
     openInTab: "Abrir en una pestaña",
+    openInNewTab: "Abrir en una pestaña nueva",
+    webFocus: "Hacé un clic en el juego para que reciba el teclado.",
     stop: "Detener",
     starting: "Iniciando…",
     launch: "Lanzar",
@@ -165,8 +186,8 @@ export function SandboxPanel({ runId, kind }: SandboxPanelProps) {
         <div className="run-actions">
           {status ? <span className={`badge badge--${status === "running" ? "completed" : status === "failed" ? "failed" : "running"}`}>{status}</span> : null}
           {running ? (
-            <a className="button-link" href={sandbox!.url} rel="noreferrer" target="_blank">
-              {m.openInTab}
+            <a className="button-link" href={sandbox!.url} rel="noopener noreferrer" target="_blank">
+              {kind === "web" ? m.openInNewTab : m.openInTab}
             </a>
           ) : null}
           {running ? (
@@ -191,6 +212,18 @@ export function SandboxPanel({ runId, kind }: SandboxPanelProps) {
           <Spinner />
           <p className="muted">{m.startingSandbox(kindLabel)}</p>
         </div>
+      ) : running && kind === "web" ? (
+        <>
+          <p className="muted small">{m.webFocus}</p>
+          <iframe
+            allow={WEB_FRAME_ALLOW}
+            className="sandbox-frame"
+            referrerPolicy="no-referrer"
+            sandbox={WEB_FRAME_SANDBOX}
+            src={sandbox!.url}
+            title={m.sandboxTitle(kindLabel)}
+          />
+        </>
       ) : running ? (
         <iframe className="sandbox-frame" src={sandbox!.url} title={m.sandboxTitle(kindLabel)} />
       ) : (

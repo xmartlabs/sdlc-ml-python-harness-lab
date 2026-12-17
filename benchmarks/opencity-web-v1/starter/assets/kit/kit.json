@@ -1,0 +1,184 @@
+{
+  "files": [
+    {
+      "path": "LICENSES.md",
+      "bytes": 6579,
+      "sha256": "afa639a874d8e6432be2904016fe57e45e839ef82d03c298fe16be92316da3c9"
+    },
+    {
+      "path": "README.md",
+      "bytes": 13937,
+      "sha256": "476636930bc275a130862828979b4575dc98e5e61d5145628f439cd1f0751f78"
+    },
+    {
+      "path": "models/bench.glb",
+      "bytes": 24084,
+      "sha256": "9d5e8cda6570d4f62b79b2e667e1cdbd44983e55b10e03002ba6f7c6b9f42ad6"
+    },
+    {
+      "path": "models/bush.glb",
+      "bytes": 24312,
+      "sha256": "54f1d3902b42a9fda6fb2d6e32262bd7eb9f91509e5b9c0fc580a739ebbf4ff2"
+    },
+    {
+      "path": "models/car-hatchback.glb",
+      "bytes": 78260,
+      "sha256": "54328123d1a7f6f18a3e53eb3ef3a73d7c6da7fd4f1cc967c4fd2115bc8543b3"
+    },
+    {
+      "path": "models/car-police.glb",
+      "bytes": 86852,
+      "sha256": "1055b0a912cc5547a7cc65aa8c1cf54cc2a8665a2db66d820fd73f67baa92866"
+    },
+    {
+      "path": "models/car-sedan.glb",
+      "bytes": 80008,
+      "sha256": "9f6bfc97ed7d416beb4ede60fbb0a553e0037055193a6b134a10135e51d37e27"
+    },
+    {
+      "path": "models/car-stationwagon.glb",
+      "bytes": 80884,
+      "sha256": "6f0e21399593e6606b73728826475943e0d51e56e92c08981992ff93041ba16b"
+    },
+    {
+      "path": "models/car-taxi.glb",
+      "bytes": 83376,
+      "sha256": "4de01d2ac160f73b65fec9c8e670805b7f28d6624c74a293d9c210ae201fd67b"
+    },
+    {
+      "path": "models/dumpster.glb",
+      "bytes": 29444,
+      "sha256": "8770653d31dd61a41a40bd8d2c30e1b41fd2c1a3d88f364b83ba782f4aea07f9"
+    },
+    {
+      "path": "models/fire-hydrant.glb",
+      "bytes": 29352,
+      "sha256": "fc178904aeff95dde5afdb0801c697440be9b6056570706fee942b98eaf18a13"
+    },
+    {
+      "path": "models/person.glb",
+      "bytes": 1430660,
+      "sha256": "fea7e71271203e7073f1a073fa1208de7402df276f87f80e149bf7589b5d46b4"
+    },
+    {
+      "path": "models/streetlight.glb",
+      "bytes": 28432,
+      "sha256": "87f850564d711a100c479edbc23b2efe28f6614bdbbf8cb53c85f5a3b3772b7c"
+    },
+    {
+      "path": "models/traffic-light-a.glb",
+      "bytes": 51968,
+      "sha256": "207b810394ce959838d001be240d1b5f840e9efc3f7e8fe55edc07cdc434e269"
+    },
+    {
+      "path": "models/traffic-light-b.glb",
+      "bytes": 56896,
+      "sha256": "d87b97880a1af39017fedaa30043d6f440f34673a784cfe9deafb54f46cf13d6"
+    },
+    {
+      "path": "models/traffic-light-c.glb",
+      "bytes": 45436,
+      "sha256": "92a1ebd44c7955abdce26962e425d38352e1c63109a1e9ecfb0b2765a535772c"
+    },
+    {
+      "path": "models/trash-a.glb",
+      "bytes": 21880,
+      "sha256": "055925a4cd3d851094193c5aeabd08f605ba64b717f411054331141616e5f297"
+    },
+    {
+      "path": "models/trash-b.glb",
+      "bytes": 21884,
+      "sha256": "e6682e3e5e8228d803c94aab7244690cd0c90edcb99e3263a838ec0bfb3e6d5c"
+    },
+    {
+      "path": "models/tree-a.glb",
+      "bytes": 158708,
+      "sha256": "61c05d351070fb5fb9f7c1b46b53f59cfd9625ddd16ba8de1ef3855f35557f72"
+    },
+    {
+      "path": "models/tree-b.glb",
+      "bytes": 100476,
+      "sha256": "67b06cf4a7f08ea8124e6971854c58a47ca25284d28aee60b4b4fd86a1d83c9b"
+    },
+    {
+      "path": "sky/kloofendal-48d-partly-cloudy-puresky-1k.hdr",
+      "bytes": 1435119,
+      "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+    },
+    {
+      "path": "textures/asphalt/color.jpg",
+      "bytes": 789488,
+      "sha256": "eb513e6d769aa1b43850826b6eb75a4f361b80ce7694153beacc0ea1a0399c26"
+    },
+    {
+      "path": "textures/asphalt/normal.jpg",
+      "bytes": 829479,
+      "sha256": "89fe919f479481becb32d011b5636892c030571d7f0964cc65ef5d21f563b800"
+    },
+    {
+      "path": "textures/asphalt/roughness.jpg",
+      "bytes": 323473,
+      "sha256": "d08364cdb6c14e7cd0d0e8520ec91133c60994d6f9f3409b45280b80c219377b"
+    },
+    {
+      "path": "textures/brick/color.jpg",
+      "bytes": 283965,
+      "sha256": "c3a51662fd3e859242d949843e88e8ca7ae50dd3bb57c4cad5b544d0a16111cd"
+    },
+    {
+      "path": "textures/brick/normal.jpg",
+      "bytes": 339216,
+      "sha256": "cb9d3da93ef192ddbe5f649b15bd940fe2631bb8715002ff31a0f19294b354da"
+    },
+    {
+      "path": "textures/brick/roughness.jpg",
+      "bytes": 234867,
+      "sha256": "793b7206535ccdfe285d4f90366019cb13c56bae9cdcefab6bb49065155875dd"
+    },
+    {
+      "path": "textures/concrete/color.jpg",
+      "bytes": 623051,
+      "sha256": "a203166d280d3cfc6a91bbc9ffdae406eb9555b4a4f658cd92619063eb17c147"
+    },
+    {
+      "path": "textures/concrete/normal.jpg",
+      "bytes": 511519,
+      "sha256": "83cd3fa2c7cbf4c81402386065daf8fa6f72e1f1f77e02ccb1eedb28496909ae"
+    },
+    {
+      "path": "textures/concrete/roughness.jpg",
+      "bytes": 322313,
+      "sha256": "2344fe72c4dc2fb9e4ce9b47079524ee8969f22c4af4bee85667511073fbf14a"
+    },
+    {
+      "path": "textures/pavement/color.jpg",
+      "bytes": 599451,
+      "sha256": "2b0af74cd45e3e0e31ad309499929b8957eab624994e820ac39ed4c0d1022b39"
+    },
+    {
+      "path": "textures/pavement/normal.jpg",
+      "bytes": 649927,
+      "sha256": "4efe50cb11d1443991741d9fa7707332ff2cedb9e77a3726b064068f14b696a4"
+    },
+    {
+      "path": "textures/pavement/roughness.jpg",
+      "bytes": 170230,
+      "sha256": "3b81ce1c8e7f6061c8dc2ef79ee17b6484e86b9d2071866deab384b0a8435ae0"
+    },
+    {
+      "path": "textures/plaster/color.jpg",
+      "bytes": 33074,
+      "sha256": "72104704d0b9bd3713c5f6238971252b63eccf6e61263059c674caa8f3d0fa6d"
+    },
+    {
+      "path": "textures/plaster/normal.jpg",
+      "bytes": 153434,
+      "sha256": "cec747be50f91da0693986080b6f59ef868d53cb2ab7d577982165ece63ed75e"
+    },
+    {
+      "path": "textures/plaster/roughness.jpg",
+      "bytes": 151256,
+      "sha256": "fc8328f47f4d2d82d5311a75bcb5c8cd8979d171a0ee097ad9e44ca9c5a00d60"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import { LogViewer } from "../components/LogViewer";
 import { Markdown } from "../components/Markdown";
 import { PlayGuide } from "../components/PlayGuide";
 import { RunProgressPanel } from "../components/RunProgressPanel";
+import { RunPromptView } from "../components/RunPromptView";
 import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
 import { formatDuration, formatRunDate } from "../dates";
@@ -130,11 +131,13 @@ const MESSAGES = defineMessages({
       eyebrow: "Run detail",
       continues: (parent: ReactNode) => <>Continues {parent}</>,
       continuedBy: (children: ReactNode) => <>Continued by {children}</>,
+      instruction: "see your instruction",
       cancel: "Cancel",
       retry: "Retry",
       retryScratch: "Retry from scratch",
       retryScratchHint:
-        "Discards this attempt — workspace, steps, grades — and runs every step again under the same id.",
+        "Discards this attempt — workspace, steps, grades — and runs every step again under the same id. " +
+        "A continuation starts again from its parent's workspace.",
       retryScratchConfirm: (runId: string) =>
         `Discard everything ${runId} produced and run it again from step 1?`,
       continueFrom: (step: number) => `Continue from step ${step}`,
@@ -149,7 +152,7 @@ const MESSAGES = defineMessages({
       sentSpans: (spans: number, sessionId: string) => `Sent ${spans} spans to session ${sessionId}.`,
       exportFailed: "Export failed."
     },
-    tabs: { detail: "Detail", replay: "Replay", interview: "Interview", terminal: "Terminal", desktop: "Desktop", play: "Play" },
+    tabs: { detail: "Detail", prompt: "Prompt", replay: "Replay", interview: "Interview", terminal: "Terminal", desktop: "Desktop", play: "Play" },
     summary: {
       score: "Score",
       interventions: "Interventions",
@@ -437,11 +440,13 @@ const MESSAGES = defineMessages({
       eyebrow: "Detalle de la corrida",
       continues: (parent: ReactNode) => <>Continúa {parent}</>,
       continuedBy: (children: ReactNode) => <>Continuada por {children}</>,
+      instruction: "ver tu instrucción",
       cancel: "Cancelar",
       retry: "Reintentar",
       retryScratch: "Reintentar de cero",
       retryScratchHint:
-        "Descarta este intento (workspace, pasos, notas) y corre todos los pasos de nuevo con el mismo id.",
+        "Descarta este intento (workspace, pasos, notas) y corre todos los pasos de nuevo con el mismo id. " +
+        "Una continuación vuelve a arrancar desde el workspace de su padre.",
       retryScratchConfirm: (runId: string) =>
         `¿Descartar todo lo que produjo ${runId} y correrla de nuevo desde el paso 1?`,
       continueFrom: (step: number) => `Continuar desde el paso ${step}`,
@@ -456,7 +461,7 @@ const MESSAGES = defineMessages({
       sentSpans: (spans: number, sessionId: string) => `Se enviaron ${spans} spans a la sesión ${sessionId}.`,
       exportFailed: "Falló la exportación."
     },
-    tabs: { detail: "Detalle", replay: "Replay", interview: "Entrevista", terminal: "Terminal", desktop: "Escritorio", play: "Jugar" },
+    tabs: { detail: "Detalle", prompt: "Prompt", replay: "Replay", interview: "Entrevista", terminal: "Terminal", desktop: "Escritorio", play: "Jugar" },
     summary: {
       score: "Puntaje",
       interventions: "Intervenciones",
@@ -887,8 +892,9 @@ export function RunDetail({
   // at it. Read once, at mount — after that the tab is yours.
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const [tab, setTab] = useState<"detail" | "replay" | "interview" | "terminal" | "desktop" | "play">(
+  const [tab, setTab] = useState<"detail" | "prompt" | "replay" | "interview" | "terminal" | "desktop" | "play">(
     requestedTab === "terminal" ||
+      requestedTab === "prompt" ||
       requestedTab === "desktop" ||
       requestedTab === "play" ||
       requestedTab === "replay" ||
@@ -896,12 +902,17 @@ export function RunDetail({
       ? requestedTab
       : "detail"
   );
+  // A case ships a game a desktop launches (play_command, ADR-0078) or a page
+  // the browser opens (play_web, ADR-0117). One Play tab for both; the page
+  // decides which sandbox kind it starts.
+  const hasGame = Boolean(runContext?.play_command || runContext?.play_web);
+  const playKind = runContext?.play_web ? "web" : "play";
   // `?tab=play` is only honoured once the run is known to ship a game: before
-  // its context loads, or on a run with no play_command, the Play tab does not
+  // its context loads, or on a run with no game, the Play tab does not
   // exist, and showing its panel would offer a Launch the worker must refuse.
   // `?tab=replay` likewise waits for a graded racing episode (ADR-0103).
   const shownTab =
-    (tab === "play" && !runContext?.play_command) ||
+    (tab === "play" && !hasGame) ||
     (tab === "replay" && !runContext?.racing_replay) ||
     (tab === "interview" && !runContext?.interview)
       ? "detail"
@@ -1462,6 +1473,14 @@ export function RunDetail({
                   <Link to={`/advanced/runs/${run.parent_run_id}`}>{run.parent_run_id}</Link>
                 )
               : null}
+            {run.parent_run_id ? (
+              <>
+                {" · "}
+                <button className="link-button" onClick={() => setTab("prompt")} type="button">
+                  {m.header.instruction}
+                </button>
+              </>
+            ) : null}
             {run.parent_run_id && children.length > 0 ? " · " : null}
             {children.length > 0
               ? m.header.continuedBy(
@@ -1532,14 +1551,15 @@ export function RunDetail({
         </p>
       </div>
       <div className="run-tabs">
-        {/* Play only when the case ships a game to start (ADR-0078); Replay
+        {/* Play only when the case ships a game (ADR-0078, ADR-0117); Replay
             only when the run has a graded racing episode (ADR-0103). */}
         {(
           [
             "detail",
+            "prompt",
             ...(runContext?.racing_replay ? (["replay"] as const) : []),
             ...(runContext?.interview ? (["interview"] as const) : []),
-            ...(runContext?.play_command ? (["play"] as const) : []),
+            ...(hasGame ? (["play"] as const) : []),
             "terminal",
             "desktop",
           ] as const
@@ -1561,8 +1581,18 @@ export function RunDetail({
         </Suspense>
       ) : null}
       {shownTab === "interview" ? <InterviewView runId={run.run_id} /> : null}
-      {shownTab !== "detail" && shownTab !== "replay" && shownTab !== "interview" ? (
-        <SandboxPanel key={shownTab} kind={shownTab} runId={run.run_id} />
+      {shownTab === "prompt" ? (
+        <RunPromptView parentRunId={run.parent_run_id} runId={run.run_id} />
+      ) : null}
+      {shownTab !== "detail" &&
+      shownTab !== "prompt" &&
+      shownTab !== "replay" &&
+      shownTab !== "interview" ? (
+        <SandboxPanel
+          key={shownTab}
+          kind={shownTab === "play" ? playKind : shownTab}
+          runId={run.run_id}
+        />
       ) : null}
       {shownTab === "detail" ? (
         <>

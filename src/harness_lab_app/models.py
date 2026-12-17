@@ -495,15 +495,16 @@ class LibraryEntry(SQLModel, table=True):
 class Sandbox(SQLModel, table=True):
     """An in-platform validation sandbox container for a run.
 
-    Per run + kind (`terminal` = ttyd web shell, `desktop` = Xvfb+noVNC), the
-    worker launches a container mounting an ephemeral copy of the run's
-    workspace and maps a host port; the frontend iframes `url`. `status` tracks
-    the lifecycle for polling.
+    Per run + kind (`terminal` = ttyd web shell, `desktop` = Xvfb+noVNC,
+    `play` = the desktop with the case's game started, `web` = a static server
+    for a browser game), the worker launches a container mounting an ephemeral
+    copy of the run's workspace and maps a host port; the frontend iframes
+    `url`. `status` tracks the lifecycle for polling.
     """
 
     id: int | None = Field(default=None, primary_key=True)
     run_id: str = Field(index=True)
-    kind: str = "terminal"  # terminal | desktop
+    kind: str = "terminal"  # terminal | desktop | play | web
     status: str = "starting"  # starting | running | stopped | failed
     container_name: str = ""
     host_port: int | None = None

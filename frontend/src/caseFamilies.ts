@@ -83,5 +83,9 @@ export function needsOwnImage(item: CaseRecord): boolean {
 /** True when a finished run of this case can be played in the Play tab. */
 export function isPlayable(item: CaseRecord): boolean {
   const meta = item.metadata_json ?? {};
-  return typeof meta.play_command === "string" && meta.play_command !== "";
+  // Either kind of game: one a desktop launches, or a page (ADR-0117).
+  return (
+    (typeof meta.play_command === "string" && meta.play_command !== "") ||
+    (typeof meta.play_web === "string" && meta.play_web !== "")
+  );
 }

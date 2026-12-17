@@ -19,7 +19,11 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from harness_lab_app.case_profile import CaseProfileError, play_command_for
+from harness_lab_app.case_profile import (
+    CaseProfileError,
+    play_command_for,
+    play_web_for,
+)
 from harness_lab_app.config import get_settings
 from harness_lab_app.models import (
     Case,
@@ -146,7 +150,8 @@ class LibraryService:
             "has_workspace": self._workspace(entry.run_id).is_dir(),
             "bytes": tree_bytes(self.settings.data_runs_dir / entry.run_id),
             "has_cover": self.cover_path(entry.run_id) is not None,
-            "playable": bool(self._play_command(config)),
+            # Either kind of game: one a desktop launches, or a page (ADR-0117).
+            "playable": bool(self._play_command(config) or self._play_web(config)),
         }
 
     def chain(self, run_id: str) -> list[dict[str, str]]:
@@ -273,16 +278,28 @@ class LibraryService:
             return ""
         return str((row.objective or {}).get("summary") or "")
 
-    def _play_command(self, config: RunConfig | None) -> str:
+    def _case(self, config: RunConfig | None) -> Case | None:
         if config is None:
-            return ""
-        case = self.session.exec(
+            return None
+        return self.session.exec(
             select(Case).where(Case.case_id == config.case_id)
         ).first()
+
+    def _play_command(self, config: RunConfig | None) -> str:
+        case = self._case(config)
         if case is None:
             return ""
         try:
             return play_command_for(case)
+        except CaseProfileError:
+            return ""
+
+    def _play_web(self, config: RunConfig | None) -> str:
+        case = self._case(config)
+        if case is None:
+            return ""
+        try:
+            return play_web_for(case)
         except CaseProfileError:
             return ""
 

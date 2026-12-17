@@ -89,6 +89,12 @@ RETRYABLE_STATES = frozenset({RunState.failed, RunState.cancelled})
 # final. `pending`/`running` are excluded because the workspace is still moving,
 # and `scoring`/`auditing` because those are transient post-processing steps
 # whose artifacts are not written yet.
+# The CLIs the runner can drive (`bench_run.py --harness`). A run recorded under
+# any other name was imported, not run, and a continuation must name one of these.
+RUNNABLE_HARNESSES = frozenset(
+    {"opencode", "claude", "codex", "gemini", "antigravity_cli"}
+)
+
 CONTINUABLE_STATES = frozenset(
     {
         RunState.completed,
@@ -1539,6 +1545,14 @@ class RunService:
 
         config = self.get_run_config(parent.run_config_id)
         new_harness = (harness or "").strip() or config.harness
+        if new_harness not in RUNNABLE_HARNESSES:
+            # An imported run (a case's calibration reference) has no CLI of
+            # its own to hand down: inheriting it would queue a run the runner
+            # refuses in its first second.
+            raise RunContinueError(
+                f"Run '{parent_run_id}' was imported, not run by an agent "
+                f"(harness '{config.harness}'). Pick the model that continues it."
+            )
         same_harness = new_harness == config.harness
         requested_model = (executor_model or "").strip()
         if same_harness:
@@ -1839,9 +1853,15 @@ class RunService:
             self._guard_run_paths(run_dir, workspace)
             wipe_for_scratch(run_dir, workspace)
             self._clear_results(run_id)
-            config.resume = False
+            # A continuation's scratch is its parent's workspace, which the
+            # task copies back in before the runner starts. A fresh runner would
+            # wipe that copy down to the case's starter, and the agent would
+            # rebuild the game from nothing (seen 2026-12-15).
+            config.resume = run.parent_run_id is not None
             config.resume_from_step = 0
             message = "Run retried from scratch: the previous attempt was discarded"
+            if run.parent_run_id:
+                message += f"; it starts again from run {run.parent_run_id}"
         else:
             # Persist resume on the config: the Celery task rebuilds the command
             # from RunConfig at execution time, so the flag must survive there.

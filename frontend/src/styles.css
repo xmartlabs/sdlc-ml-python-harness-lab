@@ -2123,6 +2123,58 @@ button.ghost {
   margin: 4px 0 8px;
 }
 
+/* The lineage line links to the Prompt tab; a button styled as a link. */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Prompt tab: what a run was told. Long prompts scroll inside their block. */
+.run-prompts {
+  display: grid;
+  gap: 16px;
+}
+
+.run-prompt-block .panel-head {
+  align-items: center;
+}
+
+.run-prompt-body,
+.run-prompt-text {
+  max-height: 520px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+}
+
+.run-prompt-text {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.run-prompt-step {
+  margin-top: 8px;
+}
+
+.run-prompt-step summary {
+  cursor: pointer;
+}
+
+.run-prompt-copy {
+  font-size: 0.8rem;
+}
+
 /* Masonry-style flow so the many panels use the full page width instead of
    one tall narrow column. Panels never split across columns. */
 .run-detail-grid {

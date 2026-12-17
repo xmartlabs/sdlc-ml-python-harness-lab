@@ -3900,3 +3900,76 @@ through the repository bind; for an API-key harness it is now masked.
 - Godot run by an agent with `HOME` in the workspace leaves logs under
   `.local/share/godot/`, and the opencity3d `own_code` check fails on them. Ask
   the agent to delete `.local/` and `.cache/` before it finishes.
+
+## 2026-12-16 — Render paths, image contents, and what ties a run to this host
+
+Analysis only; see `docs/plans/2026-12-16-realistic-3d-and-compute-lanes.md`.
+
+- Headless Chromium in the shared runner has WebGL 1 and 2 inside the hardened
+  validation lane (ANGLE on SwiftShader, CPU). It has no WebGPU. A web 3D case
+  needs no new runner image, but it needs a WebGL2 path.
+- A 3D case looks retro for two reasons, and a GPU fixes one. The CPU renderer
+  makes it slow. The case makes it plain: `check_renderer` requires
+  `gl_compatibility` and `own_code` allows only text, PNG and SVG.
+- Blender installs on the runner's Debian trixie arm64 from apt (4.3.2, +753 MB).
+  The glTF exporter needs `python3-numpy`, which `--no-install-recommends` omits.
+  The build has no OpenImageDenoise: turn Cycles denoising off or the render
+  fails. EEVEE renders with no display and hangs under `xvfb-run`.
+- The runner image contains the lab's `.env` and whatever of `data/` the
+  `.dockerignore` leaves in (3.2 GB on 2026-12-16; it excludes only `data/runs`,
+  `data/tmp` and `data/app`). At runtime the repo is bound over `/app`, so nothing
+  reads that copy. Never push the image to a registry.
+- A remote Docker daemon resolves bind mounts on its own disk. A run reads and
+  writes the repo through the `/app` bind, and the worker writes SQLite directly,
+  so pointing the worker at another daemon does not move a run.
+- zsh does not word-split an unquoted variable: `docker run $OPTS image` passes
+  the options as one argument. Use a bash script or an array.
+- A browser game may skip drawing after a slow frame to keep its API responsive.
+  A harvester that counts `requestAnimationFrame` callbacks then photographs a
+  stale canvas (three of five stills were identical, 2026-12-16). Count a frame
+  only when the page made a WebGL draw call, from an init script that wraps the
+  draw functions in a closure. Not `renderer.info.render.frame`: the page owns it
+  and can fake it with a getter. It also stops a page passing a frame-time check by
+  not drawing.
+- A grader that writes into `<workspace>/.lab-grade` must `unlink` a link there,
+  not `rmtree` it: `rmtree` refuses a symlink, the harvest crashes, and the checks
+  then read whatever the agent planted. Rebuild run-seeded probes in each check and
+  refuse answers made for another run id. All four 3D graders were fixed the
+  same day; `test_grader_answer_folder.py` holds them to it.
+- A static server built on `SimpleHTTPRequestHandler` must refuse directories:
+  `send_head` opens a folder's `index.html` without passing it through
+  `translate_path`, so a linked `index.html` leads out of the root.
+- A held-out map makes `city_visible` depend on where the game points its camera at
+  spawn. A game that faces "the most open way along the street" looks away from
+  the buildings: 0.8% of the view on one run id, 18–35% once it preferred the way
+  lined with buildings. State any measured opening view in the prompt.
+- `.dockerignore` excluding `data/geo`, exports, checkouts and `backups/` took the
+  runner image from 12.6 to 6.3 GB and the API/worker image from 8 to 2.1 GB.
+  `backups/` held copies of `.env` and the database.
+- Forward+ on lavapipe records a Godot movie at 0.05–0.08 s per frame on the M-series
+  host, not "about a second" (ADR-0118).
+- "Retry from scratch" on a continuation must keep `--resume`. The task re-copies
+  the parent's workspace, but `--fresh` made the runner wipe it to the case
+  starter, and the agent rebuilt the game from one JSON file (gemini, Godot
+  opencity, 2026-12-15: 45/46 before the retry, 31/46 and magenta boxes after).
+  `retry_run` now keeps `resume` for a run with a parent.
+- An agent's container sees all of `data/runs/`, so an agent can read other runs'
+  workspaces. On 2026-12-16 a web continuation launched from the reference copied
+  the plan and tools another continuation had written. A run kept as a
+  calibration reference (`*-REF-*`) is therefore readable by a measured run of the
+  same case. `agent_hidden` only accepts paths under `benchmarks/<case>/`.
+- Continuation prompts written as for a chat fail unattended. "Wait for my OK"
+  cost 10 steps with no source change. "Images attached" and "the assets I left in
+  assets/hq/" pointed at files that were never there, so the model fell back to the
+  low-poly kit and the cars got worse. A queue of ten items finished in one step.
+  Put real files in the workspace or name their `/app` path, and pace one item
+  per step.
+- "Continue from step N" on a continuation also lost work. `retry_run` restored
+  step N-1's snapshot, then the worker re-seeded the parent's workspace over it.
+  On 2026-12-16 a codex web run lost its block 1 (plan, 380 buildings, coast), and
+  steps 2-10 spent about 60 s each fixing focus bugs in the parent's demo. The seed
+  is now skipped when `resume_from_step` > 1.
+- An agent that starts a server in the foreground (`python -m http.server`) stalls
+  the run: after 10 minutes with no output the watchdog kills it (gemini,
+  2026-12-16, after 33 minutes of work). Ask for `nohup … &` with a timeout in
+  long prompts.

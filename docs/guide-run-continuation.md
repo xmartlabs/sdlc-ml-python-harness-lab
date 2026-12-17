@@ -27,6 +27,30 @@ how you compare two directions from one point.
 The header of every run in a chain links up to its parent and down to its
 continuations.
 
+The run's **Prompt** tab shows what it was told: your instruction as you typed
+it, the whole prompt the agent received at step 1 (the lab's preamble, then your
+instruction), and the short message each later step got. The header's *see your
+instruction* link opens it. Every run has the tab; a run that is not a
+continuation shows its case prompt.
+
+## Writing a follow-up that lasts several steps
+
+Only **step 1** receives your prompt. From step 2 on, each step gets the same
+generic message: review the workspace, implement one verifiable increment, stop.
+The agent then decides what an increment is. On 2026-12-16 a follow-up with a
+ten-item queue was done in step 1, and the nine later steps spent about a minute
+each on small fixes.
+
+- Ask for the plan to be written into the workspace in step 1 (a `PLAN.md` with
+  the rules and the queue), and say that each later step is the next unchecked
+  item, whole. The file is the only thing later steps are sure to read.
+- Write for an unattended run. Nobody approves a plan, so "wait for my OK" spends
+  the budget on nothing. Images cannot be attached. A file you mention must exist
+  in the workspace or at a path under `/app`; an agent told to use assets that are
+  not there falls back to whatever it has.
+- Continue from the run you mean. A follow-up that names files another
+  continuation wrote does not get them by being launched from the grandparent.
+
 ## What the child inherits
 
 - **The workspace.** Copied from `data/runs/<parent>/workspace/`, or from the
@@ -66,6 +90,15 @@ continuations.
 
 Retry is for a run the lab broke. Continue is for a run the agent finished, or
 got far enough into, and that you want to push further.
+
+**Retry from scratch** on a continuation starts again from its parent's
+workspace, never from the case's starter files. Before 2026-12-16 it started
+from the starter, and the agent rebuilt a whole game from one map file.
+
+**Continue from step N** on a continuation keeps the workspace that step N-1
+left, not the parent's. Before 2026-12-16 the parent's copy replaced it, and
+the remaining steps worked on the parent's game: step 1's plan and city were
+gone.
 
 ## What it costs you in measurement
 

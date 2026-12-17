@@ -11,7 +11,8 @@ from sqlmodel import Session, select
 from harness_lab_app.models import Sandbox, utc_now
 
 # `play` is a desktop that opens the case's own game on start (ADR-0078).
-VALID_KINDS = ("terminal", "desktop", "play")
+# `web` serves the workspace so a browser game opens in the page (ADR-0117).
+VALID_KINDS = ("terminal", "desktop", "play", "web")
 
 
 class SandboxService:
