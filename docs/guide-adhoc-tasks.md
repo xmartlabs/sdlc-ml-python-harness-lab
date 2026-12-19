@@ -8,11 +8,15 @@ with another model and compare what each cost.
 
 Decision records: [ADR-0095](adr/0095-an-adhoc-task-runs-on-a-copy-and-is-applied-on-request.md),
 [ADR-0100](adr/0100-an-adhoc-task-carries-its-skill-to-try-and-can-review-a-pull-request.md)
-(skill to try at creation, its version per run, pull-request reviews).
+(skill to try at creation, its version per run, pull-request reviews),
+[ADR-0119](adr/0119-an-adhoc-task-can-start-from-a-folder-without-git.md)
+(folders without git, kept runs, new empty folders).
 
 ## Before you start
 
-- The folder must be a git repository with at least one commit.
+- The folder can be a git repository with at least one commit, or any folder
+  without git (see [Folders without git](#folders-without-git)). A pull-request
+  review needs git.
 - It must sit under the local sources root: `HARNESS_LAB_LOCAL_SOURCES_DIR` in
   `.env` (default: the folder the lab itself lives in). Change it and restart
   with `make app-up`.
@@ -24,10 +28,17 @@ Decision records: [ADR-0095](adr/0095-an-adhoc-task-runs-on-a-copy-and-is-applie
 
 ## The flow
 
-1. **Ad hoc tasks → New task.** Browse to the folder. The lab shows its branch,
-   HEAD and any uncommitted files.
-   - **Uncommitted changes are not copied.** The agent works on your last
-     commit. Commit or stash first if the task depends on them.
+1. **Ad hoc tasks → New task.** Pick the **starting point**:
+   - **A folder on this machine** — browse to it. For a git folder the lab
+     shows its branch, HEAD and any uncommitted files. **Uncommitted changes
+     are not copied**: the agent works on your last commit, so commit or stash
+     first if the task depends on them. A folder without git shows how much
+     the lab will import.
+   - **A run from the library** — a kept run. The lab exports it to a new
+     folder in `data/exports/` and the task starts there. **New ad hoc task**
+     on a library card opens this form with the run already picked.
+   - **A new empty folder** — the lab creates `data/exports/<name>/` and the
+     task starts there, to build something from scratch.
 2. **Write the prompt** (*Free task*), or switch to **Review a PR** (see
    [below](#review-a-pull-request)). One thing per task, the acceptance criterion,
    and the files involved if you know them. Optional: setup commands (run in the
@@ -36,8 +47,8 @@ Decision records: [ADR-0095](adr/0095-an-adhoc-task-runs-on-a-copy-and-is-applie
      to tell the agent to use it. It is preselected every time you run this task;
      each run can still change it.
 3. **Create task.** The lab copies the folder into
-   `data/checkouts/adhoc-<name>-NNN` and pins your HEAD. Your folder is not
-   touched.
+   `data/checkouts/adhoc-<name>-NNN` and pins your HEAD (a folder without git
+   is committed there as a snapshot). Your folder is not touched.
 4. **Run with…** a harness, model and effort. The panel says where your code
    goes: a cloud model sends it to that provider; an `lmstudio/` or `ollama/`
    model keeps it on this machine. Then pick the **agent harness**:
@@ -78,6 +89,33 @@ Decision records: [ADR-0095](adr/0095-an-adhoc-task-runs-on-a-copy-and-is-applie
    required skill), tokens, cost (real, estimated for subscriptions, $0 for
    local models), minutes, files and lines changed, decision, apply state.
    Editing a staged skill changes its version, so v1 and v2 show apart.
+
+## Folders without git
+
+A folder with no `.git` is imported as a **snapshot**: the lab copies it into
+its own checkout and commits it there as `harness-lab`, so every run starts
+from the same files. Your folder gets no `.git` and no commit.
+
+- **What is left out of the copy.** Dependency, build and cache folders
+  (`node_modules`, `.venv`, `__pycache__`, `.godot`, …) and private files
+  (`.env` and `.env.*`, `.envrc`, `.npmrc`, `.pypirc`, `.netrc`, `*.pem`,
+  `*.key`, `*.p12`, `*.pfx`, `id_rsa`-style keys) are left out;
+  `.env.example` and other templates stay. A `.gitignore` in the folder also
+  applies.
+- **Size limit.** A folder over `HARNESS_LAB_ADHOC_SNAPSHOT_MAX_MB` (default
+  2048 MB, not counting what is left out) is refused, naming its largest
+  subfolders. A folder that holds the lab itself is refused too: pick a
+  folder inside it, or one beside the lab.
+- **Apply** writes the change only if every file it touches still holds what
+  the snapshot held: if you edited one since creating the task, Apply refuses
+  and names it. Start a new task from the folder as it is now. **Undo** works
+  as for a git folder.
+- **Copy command** is `GIT_CEILING_DIRECTORIES=<parent> git -C <folder> apply
+  <patch>`. The ceiling stops git from using a repository around the folder:
+  `data/exports/` sits inside the lab's own.
+- **A kept run's export** is a fresh copy each time; the run itself, as graded,
+  never changes. Open the export in a terminal from the library to work there
+  yourself between runs.
 
 ## Review a pull request
 
@@ -148,8 +186,10 @@ above; keeping is about the task and its measurements.
 | Apply fails with "could not mount your folder" | Docker Desktop does not share it | add it under File sharing |
 | "uncommitted changes in files this change touches" | your work in progress overlaps the change | commit or stash, then apply |
 | "does not fit your current files" | you changed the same lines since the task was created | use the copy command (`--3way`) and resolve, or create a new task on your new HEAD |
-| "Interrupted by a worker restart" | the stack restarted during an apply | check `git status` in the folder before trying again |
-| The run did not see my latest edit | only commits are copied | commit, then create a new task |
+| "Interrupted by a worker restart" | the stack restarted during an apply | check the files the change touches (`git status`, if the folder has git) before trying again |
+| The run did not see my latest edit | only commits are copied (or, without git, the folder as it was at task creation) | commit, then create a new task |
+| "changed since the task was created" (folder without git) | you edited a file the change touches | create a new task from the folder as it is now |
+| "too big to import" | the folder without git is over the snapshot limit | pick a subfolder, or raise `HARNESS_LAB_ADHOC_SNAPSHOT_MAX_MB` |
 
 ## Measuring with it
 

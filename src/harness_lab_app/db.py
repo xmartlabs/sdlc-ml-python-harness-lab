@@ -508,6 +508,9 @@ def _apply_sqlite_compat_migrations() -> None:
             ("invoke_trial_skill", "BOOLEAN NOT NULL DEFAULT 0"),
             ("pr_ref", "VARCHAR NOT NULL DEFAULT ''"),
             ("pr_base_ref", "VARCHAR NOT NULL DEFAULT ''"),
+            # ADR-0119: every older task was a git folder under the local root.
+            ("source_root", "VARCHAR NOT NULL DEFAULT 'local'"),
+            ("snapshot", "BOOLEAN NOT NULL DEFAULT 0"),
         ):
             if adhoc_task_columns and column not in adhoc_task_columns:
                 connection.execute(

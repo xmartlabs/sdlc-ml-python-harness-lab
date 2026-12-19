@@ -4029,16 +4029,10 @@ def apply_adhoc_change(run_id: str, undo: bool = False) -> None:
     moves it out again, whatever happens, so a crash cannot leave the folder
     looking busy forever.
     """
-    from harness_lab_app.adhoc_apply import (
-        ApplyRefused,
-        apply_locally,
-        folder_lease,
-        run_in_container,
-    )
+    from harness_lab_app.adhoc_apply import ApplyRefused, perform
     from harness_lab_app.adhoc_service import AdhocService
 
     init_db()
-    action = "undo" if undo else "apply"
     expected_state = "undoing" if undo else "applying"
     with Session(engine) as session:
         service = AdhocService(session)
@@ -4052,17 +4046,7 @@ def apply_adhoc_change(run_id: str, undo: bool = False) -> None:
             return
         hashes: dict[str, str] = {}
         try:
-            task = service.get_task(row.task_id)
-            expected = dict(row.applied_hashes or {}) if undo else None
-            with folder_lease(task.source_path):
-                if get_settings().execution_backend == "docker":
-                    result = run_in_container(
-                        action, task.source_path, run_id, task.base_commit, expected
-                    )
-                else:
-                    result = apply_locally(
-                        action, task.source_path, run_id, task.base_commit, expected
-                    )
+            result = perform(service, run_id, undo)
             ok = bool(result.get("can_apply"))
             hashes = dict(result.get("applied_hashes") or {})
             error = "" if ok else "; ".join(result.get("blockers") or ["Refused."])
@@ -4092,8 +4076,9 @@ def _release_stuck_adhoc_applies() -> None:
                     "applied" if row.apply_state == "undoing" else "failed"
                 )
                 row.apply_error = (
-                    "Interrupted by a worker restart. Check the folder with "
-                    "`git status` before trying again."
+                    "Interrupted by a worker restart. Check the files the change "
+                    "touches (with `git status` if the folder has git) before "
+                    "trying again."
                 )
                 session.add(row)
         session.commit()

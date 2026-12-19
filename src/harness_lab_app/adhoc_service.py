@@ -20,6 +20,7 @@ benchmark-facing views leave ad hoc work out without a join (``is_adhoc_*``).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from datetime import UTC, datetime
@@ -174,9 +175,223 @@ def apply_command(task: AdhocTask, run_id: str) -> str:
     """
     from shlex import quote
 
+    if task.snapshot:
+        # No repository to merge in, so no --3way; and git must not find the
+        # one around the folder (a library export sits inside the lab's own).
+        parent = str(Path(task.host_path).parent)
+        return (
+            f"GIT_CEILING_DIRECTORIES={quote(parent)} git -C {quote(task.host_path)} "
+            f"apply {quote(host_patch_path(run_id))}"
+        )
     return (
         f"git -C {quote(task.host_path)} apply --3way {quote(host_patch_path(run_id))}"
     )
+
+
+# --------------------------------------------------------------------------
+# Where a task's folder is, and folders without git (ADR-0119)
+# --------------------------------------------------------------------------
+
+SOURCE_ROOTS = ("local", "exports")
+_FOLDER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+_SNAPSHOT_SUBJECT = "snapshot: "
+
+
+def _snapshot_skip() -> frozenset[str]:
+    """What a snapshot leaves out: installs, builds, caches and the lab's own."""
+    from harness_lab_app.library_service import EXPORT_SKIP
+
+    return frozenset(adhoc_git.NOISE_DIRS) | frozenset(EXPORT_SKIP)
+
+
+# Private files a git folder keeps out by never committing them. A folder
+# without git has no such line, and the snapshot is what the agent (maybe a
+# cloud model) reads, so these stay behind. Templates are kept.
+_PRIVATE_NAME = re.compile(
+    r"^(\.env(\.(?!example$|sample$|template$|dist$)[^/]+)?"
+    r"|\.envrc|\.npmrc|\.pypirc|\.netrc"
+    r"|.*\.(pem|key|p12|pfx)"
+    r"|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$",
+    re.IGNORECASE,
+)
+
+
+def _holds_lab_copies(folder: Path, host: str) -> bool:
+    """Whether ``folder`` contains ``data/checkouts/``, where its copy would go.
+
+    Possible when the local sources root sits above the lab: ``copytree`` would
+    then copy into itself until the path is too long. Compared both as this
+    process sees the paths and as the host names them, since the local sources
+    root and the lab are separate mounts in a container.
+    """
+    settings = get_settings()
+    pairs = [(folder.resolve(), settings.checkouts_dir.resolve())]
+    if settings.host_repo_root and host:
+        host_lab = Path(os.path.normpath(settings.host_repo_root))
+        pairs.append((Path(os.path.normpath(host)), host_lab / "data" / "checkouts"))
+    return any(here == inner or here in inner.parents for here, inner in pairs)
+
+
+def _left_out(names: list[str], skip: frozenset[str]) -> list[str]:
+    return [name for name in names if name in skip or _PRIVATE_NAME.match(name)]
+
+
+def exports_folder(name: str) -> Path:
+    """A folder directly under ``data/exports/``, refused anywhere else."""
+    cleaned = (name or "").strip()
+    if not _FOLDER_NAME.match(cleaned):
+        raise AdhocError(
+            f"{name!r} is not a folder name the lab uses: letters, digits, '.', "
+            "'_' and '-', at most 80 characters."
+        )
+    exports = get_settings().exports_dir.resolve()
+    folder = (exports / cleaned).resolve()
+    if folder.parent != exports:
+        raise AdhocError(f"{name!r} is not a folder in data/exports/.")
+    return folder
+
+
+def _exports_host_path(name: str) -> str:
+    settings = get_settings()
+    host_root = settings.host_repo_root or str(settings.repo_root)
+    return str(Path(host_root) / "data" / "exports" / name)
+
+
+def task_folder(task: AdhocTask) -> Path:
+    """The task's folder as this process sees it, whichever root it is under."""
+    if task.source_root == "exports":
+        folder = exports_folder(task.source_path)
+        if not folder.is_dir():
+            raise AdhocError(f"{task.host_path} no longer exists.")
+        return folder
+    from harness_lab_app.local_sources_service import resolve
+
+    return resolve(task.source_path)
+
+
+def snapshot_size(folder: Path, limit: int) -> dict[str, Any]:
+    """Files and bytes a snapshot would copy, stopping once past ``limit``.
+
+    The largest top-level subfolders are named so a refusal says what to
+    leave out. Links are counted, never followed.
+    """
+    skip = _snapshot_skip()
+    files = total = 0
+    largest: list[dict[str, Any]] = []
+    try:
+        children = sorted(folder.iterdir(), key=lambda entry: entry.name)
+    except OSError as exc:
+        raise AdhocError(f"{folder.name} cannot be read: {exc.strerror}.") from exc
+    for child in children:
+        if _left_out([child.name], skip):
+            continue
+        child_files, child_bytes = _tree_size(child, skip, limit - total + 1)
+        files += child_files
+        total += child_bytes
+        if child.is_dir() and not child.is_symlink():
+            largest.append({"path": child.name, "bytes": child_bytes})
+        if total > limit:
+            break
+    largest.sort(key=lambda row: row["bytes"], reverse=True)
+    return {
+        "files": files,
+        "bytes": total,
+        "limit_bytes": limit,
+        "too_big": total > limit,
+        "largest": largest[:5] if total > limit else [],
+    }
+
+
+def _tree_size(path: Path, skip: frozenset[str], budget: int) -> tuple[int, int]:
+    """(files, bytes) under ``path``, stopping once ``budget`` bytes are seen."""
+    try:
+        if path.is_symlink() or not path.is_dir():
+            return 1, path.lstat().st_size
+    except OSError:
+        return 0, 0
+    files = total = 0
+    for here, dirs, names in os.walk(path):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(here, name)).st_size
+            except OSError:
+                continue
+            files += 1
+        if total > budget:
+            break
+    return files, total
+
+
+def _snapshot_folder(folder: Path, checkout: Path, label: str) -> str:
+    """Copy a folder without git into ``checkout`` and commit it; returns the SHA.
+
+    The commit is the lab's, made in the lab's copy, never in the operator's
+    folder. The folder's own ``.gitignore`` applies to what is committed.
+    """
+    from harness_lab_app.checkout_service import CheckoutError
+
+    if checkout.exists():
+        raise CheckoutError(f"{checkout} already exists.")
+    checkout.parent.mkdir(parents=True, exist_ok=True)
+    skip = _snapshot_skip()
+    try:
+        shutil.copytree(
+            folder,
+            checkout,
+            symlinks=True,
+            ignore=lambda _dir, names: _left_out(names, skip),
+        )
+        steps = (
+            ["init", "--quiet"],
+            ["add", "--all", "--", "."],
+            [
+                "-c",
+                "user.email=lab@harness.local",
+                "-c",
+                "user.name=harness-lab",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "--no-verify",
+                "-m",
+                f"{_SNAPSHOT_SUBJECT}{label}",
+            ],
+        )
+        for args in steps:
+            code, _, err = adhoc_git.git(args, checkout, timeout=900)
+            if code != 0:
+                raise CheckoutError(f"Could not snapshot {label}: {err.strip()}")
+        code, head, err = adhoc_git.git(["rev-parse", "HEAD"], checkout)
+        if code != 0:
+            raise CheckoutError(f"Could not snapshot {label}: {err.strip()}")
+    except (OSError, shutil.Error) as exc:
+        shutil.rmtree(checkout, ignore_errors=True)
+        raise CheckoutError(f"Could not copy {label}: {exc}") from exc
+    except CheckoutError:
+        shutil.rmtree(checkout, ignore_errors=True)
+        raise
+    return head.strip()
+
+
+def snapshot_hashes(task: AdhocTask, paths: list[str]) -> dict[str, str] | None:
+    """SHA-256 of each path as the task's snapshot holds it ("" = absent).
+
+    Read from the lab's copy at the task's base commit, the one every run
+    started from. ``None`` when that copy is gone: Apply then refuses.
+    """
+    import hashlib
+
+    checkout = get_settings().checkouts_dir / _checked_task_id(task.task_id)
+    if not (checkout / ".git").exists():
+        return None
+    hashes: dict[str, str] = {}
+    for path in paths:
+        code, out, _ = adhoc_git.git_bytes(
+            ["cat-file", "blob", f"{task.base_commit}:{path}"], checkout
+        )
+        hashes[path] = hashlib.sha256(out).hexdigest() if code == 0 else ""
+    return hashes
 
 
 # --------------------------------------------------------------------------
@@ -189,17 +404,37 @@ def inspect_source(relative: str) -> dict[str, Any]:
     from harness_lab_app.local_sources_service import host_view_of, resolve
 
     path = resolve(relative)
+    return _inspect_folder(path, relative.strip().strip("/"), host_view_of(path))
+
+
+def _inspect_folder(path: Path, relative: str, host_path: str) -> dict[str, Any]:
     info: dict[str, Any] = {
-        "path": relative.strip().strip("/"),
-        "host_path": host_view_of(path),
+        "path": relative,
+        "host_path": host_path,
         "is_repo": (path / ".git").exists(),
         "branch": "",
         "head": "",
         "dirty": False,
         "dirty_files": [],
         "remote_url": "",
+        # ADR-0119: a folder without git is imported as a copy; how big it is.
+        "snapshot": False,
+        "snapshot_files": 0,
+        "snapshot_bytes": 0,
+        "snapshot_limit_bytes": 0,
+        "snapshot_too_big": False,
+        "snapshot_largest": [],
     }
     if not info["is_repo"]:
+        size = snapshot_size(path, get_settings().adhoc_snapshot_max_mb * 1024 * 1024)
+        info.update(
+            snapshot=True,
+            snapshot_files=size["files"],
+            snapshot_bytes=size["bytes"],
+            snapshot_limit_bytes=size["limit_bytes"],
+            snapshot_too_big=size["too_big"],
+            snapshot_largest=size["largest"],
+        )
         return info
     code, head, _ = adhoc_git.git(["rev-parse", "HEAD"], path)
     if code != 0:
@@ -230,6 +465,20 @@ def _delete_blocker(rows: Sequence[AdhocRun], states: dict[str, RunState]) -> st
 
 def _source_state(task: AdhocTask) -> dict[str, Any]:
     """The folder now, plus how far it moved since the task was created."""
+    if task.snapshot:
+        # No history to compare: Apply checks each touched file instead.
+        state: dict[str, Any] = {
+            "path": task.source_path,
+            "host_path": task.host_path,
+            "is_repo": False,
+            "snapshot": True,
+            "head_moved_by": None,
+        }
+        try:
+            task_folder(task)
+        except Exception as exc:  # the folder may be gone or the mount changed
+            state["error"] = str(exc)
+        return state
     try:
         state = inspect_source(task.source_path)
     except Exception as exc:  # the folder may be gone or the mount changed
@@ -333,16 +582,21 @@ class AdhocService:
         head_ref: str = "",
         pr_ref: str = "",
         pr_base_ref: str = "",
+        library_run_id: str = "",
+        new_folder: str = "",
     ) -> AdhocTask:
         """Copy the folder into the lab, pin a commit, and register the task.
 
-        The pinned commit is the folder's HEAD, or ``head_ref`` when given (a
-        branch or SHA the folder already has — how a pull request's head is
-        reviewed without checking it out over the operator's work). The folder
-        is only read either way.
+        The folder is one of (ADR-0119): ``source``, a folder under the local
+        sources root; ``library_run_id``, a kept run exported now to a new
+        folder in ``data/exports/``; or ``new_folder``, an empty folder created
+        in ``data/exports/``. A git folder is cloned and pinned at its HEAD, or
+        at ``head_ref`` when given (a branch or SHA the folder already has — how
+        a pull request's head is reviewed without checking it out over the
+        operator's work). A folder without git is copied and committed by the
+        lab in its own copy. The operator's folder is only read either way.
         """
         from harness_lab_app.checkout_service import CheckoutError
-        from harness_lab_app.local_sources_service import host_view_of, resolve
 
         text = (prompt or "").strip()
         if not text:
@@ -352,41 +606,59 @@ class AdhocService:
             raise AdhocError("Pick the skill to try before asking the agent to use it.")
         if trial:
             self._require_staged_skill(trial)
-        folder = resolve(source)
-        if not (folder / ".git").exists():
-            raise AdhocError(f"{host_view_of(folder)} is not a git repository.")
         ref = (head_ref or "").strip()
-        code, head, _ = adhoc_git.git(
-            ["rev-parse", "--verify", "--quiet", f"{ref or 'HEAD'}^{{commit}}"], folder
+        folder, source_root, relative, host, created = self._task_source(
+            source, library_run_id, new_folder, needs_git=bool(ref)
         )
-        if code != 0:
-            if ref:
-                raise AdhocError(f"{host_view_of(folder)} has no commit '{ref}'.")
-            raise AdhocError(
-                "The repository has no commits yet: commit something first."
-            )
-        base_commit = head.strip()
-        if ref:
-            branch = ref
-        else:
-            _, branch, _ = adhoc_git.git(["symbolic-ref", "--short", "HEAD"], folder)
-
+        is_repo = (folder / ".git").exists()
         task_id = self._next_task_id(folder.name)
         checkout = get_settings().checkouts_dir / task_id
         try:
-            self._copy_folder(folder, checkout, base_commit)
-        except CheckoutError as exc:
+            if is_repo:
+                base_commit, branch = self._pin(folder, ref, host)
+                self._copy_folder(folder, checkout, base_commit)
+            else:
+                if _holds_lab_copies(folder, host):
+                    raise AdhocError(
+                        f"{host} holds the lab itself, and its copy would land "
+                        "inside it. Pick a folder inside it, or one beside the lab."
+                    )
+                limit = get_settings().adhoc_snapshot_max_mb * 1024 * 1024
+                size = snapshot_size(folder, limit)
+                if size["too_big"]:
+                    biggest = ", ".join(
+                        f"{row['path']} ({row['bytes'] // (1024 * 1024)} MB)"
+                        for row in size["largest"]
+                    )
+                    raise AdhocError(
+                        f"{host} is over {limit // (1024 * 1024)} MB without its "
+                        "dependency and cache folders, too big to import"
+                        + (f"; the largest folders are {biggest}." if biggest else ".")
+                    )
+                base_commit, branch = _snapshot_folder(folder, checkout, host), ""
+        except (AdhocError, CheckoutError) as exc:
+            if created:
+                shutil.rmtree(folder, ignore_errors=True)
+            if isinstance(exc, AdhocError):
+                raise
             raise AdhocError(str(exc)) from exc
 
         target = TargetRepository(
             target_id=task_id,
             name=title.strip() or folder.name,
-            description=f"Ad hoc task on {host_view_of(folder)}",
+            description=(
+                f"Ad hoc task on {host}"
+                + ("" if is_repo else " (imported copy, no git)")
+            ),
             # The local copy is the source of record for every run
             # (``clone_source`` prefers ``checkout_path``). The URL is the
             # folder's own remote when it has one, for provenance only; nothing
             # ever clones from it.
-            repository_url=_provenance_url(folder),
+            repository_url=(
+                _provenance_url(folder)
+                if is_repo
+                else f"https://local.invalid/{_slug(folder.name)}"
+            ),
             default_ref=base_commit,
             status=TargetStatus.active,
             setup_commands=[c for c in (setup_commands or []) if c.strip()],
@@ -412,10 +684,8 @@ class AdhocService:
             task_id=task_id,
             title=title.strip() or text.splitlines()[0][:80],
             prompt=text,
-            source_path=str(
-                folder.relative_to(Path(get_settings().local_sources_root).resolve())
-            ),
-            host_path=host_view_of(folder),
+            source_path=relative,
+            host_path=host,
             branch=branch.strip(),
             base_commit=base_commit,
             target_id=task_id,
@@ -426,6 +696,8 @@ class AdhocService:
             invoke_trial_skill=bool(trial) and invoke_trial_skill,
             pr_ref=(pr_ref or "").strip(),
             pr_base_ref=(pr_base_ref or "").strip(),
+            source_root=source_root,
+            snapshot=not is_repo,
         )
         self.session.add(target)
         self.session.add(case)
@@ -433,6 +705,74 @@ class AdhocService:
         self.session.commit()
         self.session.refresh(task)
         return task
+
+    def _task_source(
+        self, source: str, library_run_id: str, new_folder: str, needs_git: bool
+    ) -> tuple[Path, str, str, str, bool]:
+        """(folder, source_root, source_path, host path, created by the lab)."""
+        from harness_lab_app.local_sources_service import host_view_of, resolve
+
+        source = (source or "").strip()
+        run_id = (library_run_id or "").strip()
+        name = (new_folder or "").strip()
+        if sum(bool(value) for value in (source, run_id, name)) != 1:
+            raise AdhocError(
+                "Start a task from one place: a folder, a kept run, or a new "
+                "empty folder."
+            )
+        if needs_git and not source:
+            raise AdhocError("A pull request review needs a git folder.")
+        if source:
+            folder = resolve(source)
+            root = Path(get_settings().local_sources_root).resolve()
+            relative = str(folder.relative_to(root))
+            host = host_view_of(folder)
+            if needs_git and not (folder / ".git").exists():
+                raise AdhocError(
+                    f"{host} is not a git repository: a pull request review needs one."
+                )
+            return folder, "local", relative, host, False
+        if run_id:
+            from harness_lab_app.library_service import LibraryError, LibraryService
+
+            try:
+                exported = LibraryService(self.session).export(run_id)
+            except (LibraryError, LookupError) as exc:
+                raise AdhocError(str(exc)) from exc
+            folder = exports_folder(exported["folder"])
+            # Made for this task just now: a failed import removes it again.
+            return (
+                folder,
+                "exports",
+                folder.name,
+                _exports_host_path(folder.name),
+                True,
+            )
+        folder = exports_folder(name)
+        if folder.exists():
+            raise AdhocError(
+                f"data/exports/{folder.name} already exists: pick another name, "
+                "or start from that folder."
+            )
+        folder.mkdir(parents=True)
+        return folder, "exports", folder.name, _exports_host_path(folder.name), True
+
+    @staticmethod
+    def _pin(folder: Path, ref: str, host: str) -> tuple[str, str]:
+        """The commit a git folder's task starts from, and its branch name."""
+        code, head, _ = adhoc_git.git(
+            ["rev-parse", "--verify", "--quiet", f"{ref or 'HEAD'}^{{commit}}"], folder
+        )
+        if code != 0:
+            if ref:
+                raise AdhocError(f"{host} has no commit '{ref}'.")
+            raise AdhocError(
+                "The repository has no commits yet: commit something first."
+            )
+        if ref:
+            return head.strip(), ref
+        _, branch, _ = adhoc_git.git(["symbolic-ref", "--short", "HEAD"], folder)
+        return head.strip(), branch.strip()
 
     def create_pr_review_task(
         self,
@@ -1145,8 +1485,6 @@ class AdhocService:
         """
         from dataclasses import asdict
 
-        from harness_lab_app.local_sources_service import resolve
-
         row = self.get_adhoc_run(run_id)
         task = self.get_task(row.task_id)
         path = patch_path(run_id)
@@ -1158,10 +1496,15 @@ class AdhocService:
                     "This run's files were purged: there is no change left to apply."
                 ],
             }
+        patch = path.read_bytes()
         result = adhoc_git.check_apply(
-            resolve(task.source_path),
-            path.read_bytes(),
+            task_folder(task),
+            patch,
             task.base_commit,
+            expected_hashes=self.expected_hashes(task, patch)
+            if task.snapshot
+            else None,
+            snapshot=task.snapshot,
         )
         if row.apply_state == "applied":
             result.can_apply = False
@@ -1183,7 +1526,7 @@ class AdhocService:
             raise AdhocConflictError("This change is already applied.")
         busy = self.session.exec(
             select(AdhocRun)
-            .where(AdhocRun.task_id.in_(self._task_ids_for_folder(task.source_path)))  # type: ignore[attr-defined]
+            .where(AdhocRun.task_id.in_(self._task_ids_for_folder(task)))  # type: ignore[attr-defined]
             .where(AdhocRun.apply_state.in_(list(LIVE_APPLY_STATES)))  # type: ignore[attr-defined]
         ).first()
         if busy is not None:
@@ -1198,12 +1541,20 @@ class AdhocService:
         self.session.refresh(row)
         return row
 
-    def _task_ids_for_folder(self, source_path: str) -> list[str]:
+    def _task_ids_for_folder(self, task: AdhocTask) -> list[str]:
         return list(
             self.session.exec(
-                select(AdhocTask.task_id).where(AdhocTask.source_path == source_path)
+                select(AdhocTask.task_id)
+                .where(AdhocTask.source_path == task.source_path)
+                .where(AdhocTask.source_root == task.source_root)
             ).all()
         )
+
+    @staticmethod
+    def expected_hashes(task: AdhocTask, patch: bytes) -> dict[str, str] | None:
+        """What each file the patch touches held in the task's snapshot."""
+        paths = [item.path for item in adhoc_git.summarize_patch(patch)]
+        return snapshot_hashes(task, paths)
 
     def finish_apply(
         self,

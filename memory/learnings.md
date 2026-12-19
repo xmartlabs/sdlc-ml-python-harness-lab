@@ -3973,3 +3973,17 @@ Analysis only; see `docs/plans/2026-12-16-realistic-3d-and-compute-lanes.md`.
   the run: after 10 minutes with no output the watchdog kills it (gemini,
   2026-12-16, after 33 minutes of work). Ask for `nohup … &` with a timeout in
   long prompts.
+- `git apply` on a folder inside another repository checks nothing. A
+  non-git folder in `data/exports/` sits inside the lab's own repository, so
+  git discovers the lab's `.git`, reads every patch path as outside the current
+  directory, and skips it: `--check` passes on a patch that does not fit
+  (reproduced 2026-12-17). Every apply on an operator's folder now runs with
+  `GIT_CEILING_DIRECTORIES` at the folder's parent (ADR-0119). The same trap
+  bit `--numstat` in `data/runs/` on 2026-11-21.
+- `git apply --numstat -z` names only a rename's new path. Every check built on
+  that list (dirty overlap, applied hashes) missed the old path, so
+  `change.patch` is now built with `--no-renames`.
+- A library export never has `.git` (`EXPORT_SKIP`), which is why an ad hoc task
+  could not continue a kept run. Since ADR-0119 a folder without git is imported
+  as a snapshot the lab commits in its own checkout. The snapshot commit is also
+  the manifest Apply checks each touched file against.

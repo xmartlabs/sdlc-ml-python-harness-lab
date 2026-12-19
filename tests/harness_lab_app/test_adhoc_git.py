@@ -521,3 +521,125 @@ def test_harness_paths_are_read_relative_and_never_climb_out(tmp_path):
     assert adhoc_git.read_harness_paths(tmp_path / "missing") == []
     (tmp_path / adhoc_git.HARNESS_PATHS_FILE).write_text('{"not": "a list"}')
     assert adhoc_git.read_harness_paths(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# Folders without git (ADR-0119): the guard is content, and git must not find
+# a repository around the folder.
+# ---------------------------------------------------------------------------
+
+
+def _plain_inside_a_repo(tmp_path: Path) -> tuple[Path, bytes, dict[str, str]]:
+    """A non-git folder nested in a repository, as data/exports/ sits in the lab.
+
+    Returns the folder, a patch built as the lab builds one from a snapshot of
+    it, and the snapshot hashes of the files that patch touches.
+    """
+    outer, _ = _repo(tmp_path / "lab")
+    folder = outer / "data" / "exports" / "game"
+    folder.mkdir(parents=True)
+    (folder / "app.py").write_text("def greet():\n    return 'hi'\n")
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    (snapshot / "app.py").write_text("def greet():\n    return 'hi'\n")
+    _git(snapshot, "init", "-q")
+    _git(snapshot, "add", "-A")
+    _git(snapshot, "commit", "-q", "-m", "snapshot: game")
+    base = _git(snapshot, "rev-parse", "HEAD")
+    copy = _agent_copy(snapshot, tmp_path / "copy")
+    (copy / "app.py").write_text("def greet(name):\n    return f'hi {name}'\n")
+    (copy / "new_module.py").write_text("VALUE = 1\n")
+    patch = build_change_patch(copy, base)
+    expected = adhoc_git.file_hashes(snapshot, ["app.py", "new_module.py"])
+    return folder, patch, expected
+
+
+def test_a_plain_folder_inside_a_repo_gets_the_change_and_undoes_it(tmp_path):
+    folder, patch, expected = _plain_inside_a_repo(tmp_path)
+
+    result = apply_patch(folder, patch, expected_hashes=expected, snapshot=True)
+
+    assert result.can_apply, result.blockers
+    assert "name" in (folder / "app.py").read_text()
+    assert (folder / "new_module.py").read_text() == "VALUE = 1\n"
+    assert not (folder / ".git").exists()
+    undone = apply_patch(
+        folder,
+        patch,
+        reverse=True,
+        expected_hashes=result.applied_hashes,
+        snapshot=True,
+    )
+    assert undone.can_apply, undone.blockers
+    assert (folder / "app.py").read_text() == "def greet():\n    return 'hi'\n"
+    assert not (folder / "new_module.py").exists()
+
+
+def test_a_patch_that_does_not_fit_a_nested_plain_folder_is_refused(tmp_path):
+    # Without the ceiling, git finds the outer repository, reads every path as
+    # outside the current directory, skips it, and `--check` passes.
+    folder, patch, _ = _plain_inside_a_repo(tmp_path)
+    (folder / "app.py").write_text("something else entirely\n")
+    expected = adhoc_git.file_hashes(folder, ["app.py", "new_module.py"])
+
+    result = check_apply(folder, patch, expected_hashes=expected, snapshot=True)
+
+    assert not result.can_apply
+    assert "does not fit" in " ".join(result.blockers)
+
+
+def test_a_plain_file_edited_since_the_snapshot_blocks_and_writes_nothing(tmp_path):
+    folder, patch, expected = _plain_inside_a_repo(tmp_path)
+    (folder / "app.py").write_text("def greet():\n    return 'hi'\n# mine\n")
+
+    result = apply_patch(folder, patch, expected_hashes=expected, snapshot=True)
+
+    assert not result.can_apply
+    assert "app.py" in " ".join(result.blockers)
+    assert (folder / "app.py").read_text().endswith("# mine\n")
+    assert not (folder / "new_module.py").exists()
+
+
+def test_a_new_file_already_present_in_the_plain_folder_blocks(tmp_path):
+    folder, patch, expected = _plain_inside_a_repo(tmp_path)
+    (folder / "new_module.py").write_text("MINE = 2\n")
+
+    result = check_apply(folder, patch, expected_hashes=expected, snapshot=True)
+
+    assert not result.can_apply
+    assert "new_module.py" in " ".join(result.blockers)
+
+
+def test_a_plain_folder_without_snapshot_hashes_is_refused(tmp_path):
+    folder, patch, _ = _plain_inside_a_repo(tmp_path)
+
+    result = check_apply(folder, patch, snapshot=True)
+
+    assert not result.can_apply
+    assert "snapshot could not be read" in " ".join(result.blockers)
+
+
+def test_the_cli_applies_in_snapshot_mode(tmp_path, capsys):
+    folder, patch, expected = _plain_inside_a_repo(tmp_path)
+    patch_file = tmp_path / "change.patch"
+    patch_file.write_bytes(patch)
+
+    code = adhoc_git.main(
+        ["apply", str(folder), str(patch_file), "", json.dumps(expected), "snapshot"]
+    )
+
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0, out["blockers"]
+    assert set(out["applied_hashes"]) == {"app.py", "new_module.py"}
+    assert (folder / "new_module.py").exists()
+
+
+def test_a_rename_lists_both_paths(operator, tmp_path):
+    source, base = operator
+    copy = _agent_copy(source, tmp_path / "copy")
+    (copy / "README.md").rename(copy / "GUIDE.md")
+
+    patch = build_change_patch(copy, base)
+
+    statuses = {item.path: item.status for item in summarize_patch(patch)}
+    assert statuses == {"README.md": "deleted", "GUIDE.md": "added"}

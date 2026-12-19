@@ -26,6 +26,7 @@ const MESSAGES = defineMessages({
     notePlaceholder: "Why you keep it, what to try next…",
     play: "Play",
     open: "Open run",
+    newAdhocTask: "New ad hoc task",
     exportLabel: "Export to folder",
     exporting: "Exporting…",
     exported: (path: string, files: number, size: string) =>
@@ -56,6 +57,7 @@ const MESSAGES = defineMessages({
     notePlaceholder: "Por qué la guardás, qué probar después…",
     play: "Jugar",
     open: "Abrir corrida",
+    newAdhocTask: "Nueva tarea ad hoc",
     exportLabel: "Exportar a carpeta",
     exporting: "Exportando…",
     exported: (path: string, files: number, size: string) =>
@@ -210,6 +212,12 @@ function LibraryCard({
         <Link className="secondary" to={`/advanced/runs/${item.run_id}`}>
           {m.open}
         </Link>
+        {item.has_workspace ? (
+          // The task starts from a fresh export, so it needs the workspace too.
+          <Link className="secondary" to={`/adhoc?library_run=${encodeURIComponent(item.run_id)}`}>
+            {m.newAdhocTask}
+          </Link>
+        ) : null}
         <button disabled={exporting || !item.has_workspace} onClick={exportRun} type="button">
           {exporting ? m.exporting : m.exportLabel}
         </button>

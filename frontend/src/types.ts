@@ -2929,6 +2929,14 @@ export type AdhocSource = {
   remote_url: string;
   /** Commits made since the task pinned its base, when known. */
   head_moved_by?: number | null;
+  /** True when this folder has no git and the lab would import a snapshot (ADR-0119). */
+  snapshot: boolean;
+  snapshot_files: number;
+  snapshot_bytes: number;
+  snapshot_limit_bytes: number;
+  snapshot_too_big: boolean;
+  /** The largest subfolders, meaningful only when `snapshot_too_big`. */
+  snapshot_largest: { path: string; bytes: number }[];
 };
 
 /** One ad hoc task: a prompt pinned to a commit of a folder on this machine. */
@@ -2955,6 +2963,10 @@ export type AdhocTask = {
   pr_base_ref?: string;
   created_at: string;
   updated_at: string;
+  /** What `source_path` is relative to (ADR-0119): the local sources root, or `data/exports/`. */
+  source_root: "local" | "exports";
+  /** True when the task started from a folder without git, imported as a snapshot (ADR-0119). */
+  snapshot: boolean;
 };
 
 export type AdhocReviewDepth = "quick" | "standard" | "deep";

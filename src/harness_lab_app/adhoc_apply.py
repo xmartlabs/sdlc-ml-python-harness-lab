@@ -38,9 +38,22 @@ class ApplyRefused(RuntimeError):
     """The container ran and git refused, or the container could not run."""
 
 
-def host_folder(source_path: str) -> str:
-    """The operator's folder as the host daemon names it, fenced to the root."""
+def host_folder(source_path: str, source_root: str = "local") -> str:
+    """The operator's folder as the host daemon names it, fenced to the root.
+
+    ``source_root`` "exports" is a folder directly in the lab's own
+    ``data/exports/`` (ADR-0119), named through the host repo root.
+    """
     settings = get_settings()
+    if source_root == "exports":
+        from harness_lab_app.adhoc_service import AdhocError, exports_folder
+
+        try:
+            name = exports_folder(source_path).name
+        except AdhocError as exc:
+            raise ApplyRefused(str(exc)) from exc
+        host_repo_root = settings.host_repo_root or str(settings.repo_root)
+        return str(Path(host_repo_root) / "data" / "exports" / name)
     host_root = Path(settings.host_local_sources_root or "")
     if not settings.host_local_sources_root:
         raise ApplyRefused(
@@ -58,13 +71,15 @@ def host_folder(source_path: str) -> str:
     return os.path.normpath(str(host_root / relative))
 
 
-def _lease_key(source_path: str) -> str:
-    digest = hashlib.sha256(source_path.encode("utf-8")).hexdigest()[:24]
+def _lease_key(source_path: str, source_root: str = "local") -> str:
+    # A local folder keeps the key it always had; an exports folder is apart.
+    name = source_path if source_root == "local" else f"{source_root}:{source_path}"
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:24]
     return f"{_LEASE_PREFIX}{digest}"
 
 
 @contextlib.contextmanager
-def folder_lease(source_path: str):
+def folder_lease(source_path: str, source_root: str = "local"):
     """Hold the folder for one apply; raise ApplyRefused when someone else does."""
     settings = get_settings()
     client: Any = None
@@ -72,7 +87,7 @@ def folder_lease(source_path: str):
         import redis
 
         client = redis.Redis.from_url(settings.redis_url)
-    key = _lease_key(source_path)
+    key = _lease_key(source_path, source_root)
     token = hashlib.sha256(f"{key}:{id(object())}".encode()).hexdigest()
     if client is not None:
         try:
@@ -97,6 +112,8 @@ def run_in_container(
     run_id: str,
     base_commit: str,
     expected_hashes: dict[str, str] | None = None,
+    source_root: str = "local",
+    snapshot: bool = False,
 ) -> dict[str, Any]:
     """Run ``adhoc_git.py <action>`` against the folder in a one-shot container.
 
@@ -111,7 +128,7 @@ def run_in_container(
 
     settings = get_settings()
     host_repo_root = settings.host_repo_root or str(settings.repo_root)
-    folder = host_folder(source_path)
+    folder = host_folder(source_path, source_root)
     host_patch = str(Path(host_repo_root) / "data" / "runs" / run_id / "change.patch")
     host_script = str(Path(host_repo_root) / _SCRIPT_RELATIVE)
     client = docker.from_env()
@@ -132,6 +149,7 @@ def run_in_container(
                 "/lab/change.patch",
                 base_commit,
                 json.dumps(expected_hashes or {}),
+                "snapshot" if snapshot else "git",
             ],
             entrypoint=[],
             volumes={
@@ -170,6 +188,45 @@ def run_in_container(
     )
 
 
+def perform(service: Any, run_id: str, undo: bool) -> dict[str, Any]:
+    """Apply (or undo) one run's change in its task's folder; the check's dict.
+
+    What the worker runs once the row says ``applying``/``undoing``: pick the
+    hashes the folder must still hold, take the folder's lease, and run the
+    backend — the one-shot container, or a subprocess in host mode. Raises
+    :class:`ApplyRefused` when it cannot even start.
+    """
+    from harness_lab_app.adhoc_service import patch_path
+
+    row = service.get_adhoc_run(run_id)
+    task = service.get_task(row.task_id)
+    expected = dict(row.applied_hashes or {}) if undo else None
+    if task.snapshot and not undo:
+        # ADR-0119: no git status to ask, so each touched file must still hold
+        # what the task's snapshot holds.
+        expected = service.expected_hashes(task, patch_path(run_id).read_bytes())
+        if expected is None:
+            raise ApplyRefused(
+                "The task's snapshot is gone, so the lab cannot tell whether you "
+                "edited these files since. Start a new task from the folder."
+            )
+    backend = (
+        run_in_container
+        if get_settings().execution_backend == "docker"
+        else apply_locally
+    )
+    with folder_lease(task.source_path, task.source_root):
+        return backend(
+            "undo" if undo else "apply",
+            task.source_path,
+            run_id,
+            task.base_commit,
+            expected,
+            source_root=task.source_root,
+            snapshot=task.snapshot,
+        )
+
+
 def _parse(raw: bytes) -> dict[str, Any] | None:
     for line in reversed(raw.decode("utf-8", errors="replace").splitlines()):
         line = line.strip()
@@ -187,19 +244,30 @@ def apply_locally(
     run_id: str,
     base_commit: str,
     expected_hashes: dict[str, str] | None = None,
+    source_root: str = "local",
+    snapshot: bool = False,
 ) -> dict[str, Any]:
     """The subprocess backend: the folder is reachable directly (host mode)."""
     from dataclasses import asdict
 
     from harness_lab_app import adhoc_git
-    from harness_lab_app.adhoc_service import patch_path
+    from harness_lab_app.adhoc_service import exports_folder, patch_path
     from harness_lab_app.local_sources_service import resolve
 
     patch = patch_path(run_id).read_bytes()
-    repo = resolve(source_path)
+    repo = (
+        exports_folder(source_path)
+        if source_root == "exports"
+        else resolve(source_path)
+    )
     reverse = action == "undo"
     result = adhoc_git.apply_patch(
-        repo, patch, base_commit, reverse=reverse, expected_hashes=expected_hashes
+        repo,
+        patch,
+        base_commit,
+        reverse=reverse,
+        expected_hashes=expected_hashes,
+        snapshot=snapshot,
     )
     if not result.can_apply and not reverse and adhoc_git.already_applied(repo, patch):
         result = adhoc_git.ApplyCheck(

@@ -1094,7 +1094,9 @@ export const api = {
   getAdhocSource: (path: string) =>
     request<AdhocSource>(`/api/adhoc/source?path=${encodeURIComponent(path)}`),
   createAdhocTask: (payload: {
-    source: string;
+    source?: string;
+    library_run_id?: string;
+    new_folder?: string;
     title?: string;
     prompt: string;
     setup_commands?: string[];

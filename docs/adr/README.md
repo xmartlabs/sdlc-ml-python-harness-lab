@@ -148,6 +148,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0116 — A 3D game case can be built for the browser](0116-a-3d-game-case-can-be-built-for-the-browser.md)
 - [0117 — A browser game is played in a page with no origin](0117-a-browser-game-is-played-in-a-page-with-no-origin.md)
 - [0118 — Godot is graded on Compatibility; Forward+ is for stills and movies](0118-godot-is-graded-on-compatibility-and-forward-plus-is-for-stills-and-movies.md)
+- [0119 — An ad hoc task can start from a folder without git](0119-an-adhoc-task-can-start-from-a-folder-without-git.md)
 
 ## Why ADRs exist
 

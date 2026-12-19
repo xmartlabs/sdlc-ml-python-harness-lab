@@ -31,7 +31,12 @@ adhoc_router = APIRouter()
 
 
 class AdhocTaskCreate(BaseModel):
-    source: str
+    # Exactly one starting point (ADR-0119): a folder under the local sources
+    # root (git or not), a kept run to export first, or a new empty folder in
+    # data/exports/.
+    source: str = ""
+    library_run_id: str = ""
+    new_folder: str = ""
     prompt: str
     title: str = ""
     setup_commands: list[str] = Field(default_factory=list)
@@ -128,6 +133,8 @@ def create_adhoc_task(data: AdhocTaskCreate, session: Session = Depends(get_sess
             validation_commands=data.validation_commands,
             trial_skill=data.trial_skill,
             invoke_trial_skill=data.invoke_trial_skill,
+            library_run_id=data.library_run_id,
+            new_folder=data.new_folder,
         )
     except _EXPECTED as exc:
         raise _http(exc) from exc
