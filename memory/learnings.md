@@ -2,6 +2,39 @@
 
 > Non-obvious facts discovered while working: gotchas, why-it-is-this-way, dead ends
 > to avoid. Append new entries at the top. One fact per entry.
+>
+> Correct facts that turn out to be wrong, but never delete a failed attempt: mark it
+> Refuted. A problem you keep working on gets the problem and attempt format. See
+> `memory/README.md` for both formats, and `/retro` to capture entries at the end of
+> a unit of work.
+
+<!--
+Template for a problem you keep working on (open it the second time it happens,
+or when a fix you expected to work does not hold):
+
+## Problem: <root cause, not the symptom> — opened <YYYY-MM-DD>
+
+### Attempt 1 — <YYYY-MM-DD> — <Confirmed | Refuted | Inconclusive>
+
+- **Changed:** <what you did, and where>
+- **Expected:** <written before checking; a value against today's>
+- **Compared against:** <the baseline>
+- **Observed:** <what happened, with the command, run or metric>
+- **Context:** <model, dataset, environment, version>
+-->
+
+## 2026-12-19 — The lab cannot take a template v2.x release through harness-sync-branch
+
+- The lab is at template sync protocol 1, and template v2.x requires 2:
+  `make harness-sync-preview REF=v2.3.0` ends with "sync protocol 2 required".
+  A full sync would also remove the lab's own skills (`review_pr`,
+  `sensible_testing`, `xmartlabs-branding`). Adopt a template change by
+  three-way applying its diff between the two tags instead (ADR-0120).
+- The lab's `skills_sync` reads only flat `.md` files in `.github/skills/`; a
+  skill bundle with scripts goes in `.agents/skills/<name>/` and `make
+  sync-skills` ingests it into `.github/skills-external/`.
+- `fetch_template` uses the SSH `template` remote and ignores failures. Where SSH
+  does not work, fetch the tags over HTTPS first.
 
 ## 2026-12-04 — Preserve measurement evidence across operational failures
 

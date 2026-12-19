@@ -1,7 +1,15 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-25T17:30:15Z",
+  "generatedAt": "2026-12-19T19:36:54Z",
   "skills": {
+    "address_review": {
+      "source": "synced-local",
+      "sourceType": "directory",
+      "path": ".github/skills-external/address_review",
+      "skillFile": ".github/skills-external/address_review/SKILL.md",
+      "computedHash": "8de58d89229ab73f488bd7910bad26546341f6ec3c92db47794a77cc42237104",
+      "syncedAt": "2026-12-19T19:36:54Z"
+    },
     "brainstorming": {
       "source": "synced-local",
       "sourceType": "directory",

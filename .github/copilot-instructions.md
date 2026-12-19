@@ -64,6 +64,7 @@ Read the governed skills below directly from `.github/skills/` (internal) and `.
 
 **External synced skills:**
 
+- `address_review` — Use when the author of a pull request wants to act on the review comments their PR received, e.g. "address the review comments", "fix what the reviewer said on my PR", "answer the review on <PR link>", "atendé los comentarios del PR". Reads every open review thread, fixes or argues each one, and before closing a thread asks whether the lesson generalises; if it does, drafts a memory/ entry (or flags an ADR) in the same PR so the reviewer validates it with the fix. Replies on each thread with the fixing commit and a marker, only after the user approves.
 - `brainstorming` — You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation.
 - `executing-plans` — Use when you have a written implementation plan to execute in a separate session with review checkpoints
 - `finishing-a-development-branch` — Use when implementation is complete, all tests pass, and you need to decide how to integrate the work - guides completion of development work by presenting structured options for merge, PR, or cleanup
