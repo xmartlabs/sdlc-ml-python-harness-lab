@@ -1140,6 +1140,71 @@ def test_a_kept_run_starts_a_task_from_a_fresh_export(session, lab, monkeypatch)
     assert _tracked(copy) == {"index.html"}
 
 
+def test_a_kept_run_whose_import_fails_leaves_no_export_behind(
+    session, lab, monkeypatch
+):
+    from harness_lab_app import library_service
+
+    def fake_export(_self, run_id: str) -> dict:
+        target = lab["settings"].exports_dir / f"{run_id}-20261217-120000"
+        (target / "assets").mkdir(parents=True)
+        (target / "assets" / "big.bin").write_bytes(b"\0" * (2 * 1024 * 1024))
+        return {"folder": target.name}
+
+    monkeypatch.setattr(library_service.LibraryService, "export", fake_export)
+    monkeypatch.setattr(lab["settings"], "adhoc_snapshot_max_mb", 1)
+
+    with pytest.raises(AdhocError, match="too big to import"):
+        AdhocService(session).create_task("", "do it", library_run_id="big-K-001")
+    assert not list(lab["settings"].exports_dir.iterdir())
+    assert not list(lab["settings"].checkouts_dir.glob("adhoc-*"))
+
+
+def test_a_folder_holding_the_lab_is_refused_before_copying_into_itself(
+    session, lab, monkeypatch
+):
+    outer = _plain_folder(lab["repo"].parent, "outer")
+    # The lab lives inside the folder, as this process sees both paths.
+    monkeypatch.setattr(lab["settings"], "repo_root", outer / "lab")
+
+    with pytest.raises(AdhocError, match="holds the lab itself"):
+        AdhocService(session).create_task("outer", "do it")
+    assert not (outer / "lab" / "data" / "checkouts").exists()
+
+
+def test_a_folder_holding_the_lab_on_the_host_is_refused_too(session, lab, monkeypatch):
+    # In a container the two are separate mounts: only the host paths meet.
+    _plain_folder(lab["repo"].parent, "outer")
+    monkeypatch.setattr(lab["settings"], "host_repo_root", "/Users/dev/code/outer/lab")
+
+    with pytest.raises(AdhocError, match="holds the lab itself"):
+        AdhocService(session).create_task("outer", "do it")
+
+
+@pytest.mark.parametrize(
+    ("name", "left_out"),
+    [
+        (".env", True),
+        (".env.local", True),
+        (".envrc", True),
+        (".npmrc", True),
+        (".pypirc", True),
+        (".netrc", True),
+        ("server.pem", True),
+        ("tls.key", True),
+        ("cert.p12", True),
+        ("cert.PFX", True),
+        ("id_ed25519", True),
+        (".env.example", False),
+        (".env.template", False),
+        ("environment.py", False),
+        ("keys.md", False),
+    ],
+)
+def test_private_files_stay_out_of_a_snapshot(name, left_out):
+    assert bool(adhoc_service._left_out([name], frozenset())) is left_out
+
+
 def test_a_run_that_is_not_kept_cannot_start_a_task(session, lab):
     with pytest.raises(AdhocError, match="not in the library"):
         AdhocService(session).create_task("", "do it", library_run_id="nope-K-001")

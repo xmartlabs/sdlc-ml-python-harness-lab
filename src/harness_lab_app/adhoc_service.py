@@ -20,6 +20,7 @@ benchmark-facing views leave ad hoc work out without a join (``is_adhoc_*``).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from datetime import UTC, datetime
@@ -207,9 +208,28 @@ def _snapshot_skip() -> frozenset[str]:
 # without git has no such line, and the snapshot is what the agent (maybe a
 # cloud model) reads, so these stay behind. Templates are kept.
 _PRIVATE_NAME = re.compile(
-    r"^(\.env(\.(?!example$|sample$|template$|dist$)[^/]+)?|.*\.pem|.*\.key|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$",
+    r"^(\.env(\.(?!example$|sample$|template$|dist$)[^/]+)?"
+    r"|\.envrc|\.npmrc|\.pypirc|\.netrc"
+    r"|.*\.(pem|key|p12|pfx)"
+    r"|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$",
     re.IGNORECASE,
 )
+
+
+def _holds_lab_copies(folder: Path, host: str) -> bool:
+    """Whether ``folder`` contains ``data/checkouts/``, where its copy would go.
+
+    Possible when the local sources root sits above the lab: ``copytree`` would
+    then copy into itself until the path is too long. Compared both as this
+    process sees the paths and as the host names them, since the local sources
+    root and the lab are separate mounts in a container.
+    """
+    settings = get_settings()
+    pairs = [(folder.resolve(), settings.checkouts_dir.resolve())]
+    if settings.host_repo_root and host:
+        host_lab = Path(os.path.normpath(settings.host_repo_root))
+        pairs.append((Path(os.path.normpath(host)), host_lab / "data" / "checkouts"))
+    return any(here == inner or here in inner.parents for here, inner in pairs)
 
 
 def _left_out(names: list[str], skip: frozenset[str]) -> list[str]:
@@ -284,8 +304,6 @@ def snapshot_size(folder: Path, limit: int) -> dict[str, Any]:
 
 def _tree_size(path: Path, skip: frozenset[str], budget: int) -> tuple[int, int]:
     """(files, bytes) under ``path``, stopping once ``budget`` bytes are seen."""
-    import os
-
     try:
         if path.is_symlink() or not path.is_dir():
             return 1, path.lstat().st_size
@@ -600,6 +618,11 @@ class AdhocService:
                 base_commit, branch = self._pin(folder, ref, host)
                 self._copy_folder(folder, checkout, base_commit)
             else:
+                if _holds_lab_copies(folder, host):
+                    raise AdhocError(
+                        f"{host} holds the lab itself, and its copy would land "
+                        "inside it. Pick a folder inside it, or one beside the lab."
+                    )
                 limit = get_settings().adhoc_snapshot_max_mb * 1024 * 1024
                 size = snapshot_size(folder, limit)
                 if size["too_big"]:
@@ -717,12 +740,13 @@ class AdhocService:
             except (LibraryError, LookupError) as exc:
                 raise AdhocError(str(exc)) from exc
             folder = exports_folder(exported["folder"])
+            # Made for this task just now: a failed import removes it again.
             return (
                 folder,
                 "exports",
                 folder.name,
                 _exports_host_path(folder.name),
-                False,
+                True,
             )
         folder = exports_folder(name)
         if folder.exists():

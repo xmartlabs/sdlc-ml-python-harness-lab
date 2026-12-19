@@ -73,12 +73,12 @@ const MESSAGES = defineMessages({
         label: "Kept run",
         hint: "The lab exports it to a new folder in data/exports/ and the task starts there. Apply writes into that export; the run itself is never changed.",
         placeholder: "Pick a kept run…",
-        empty: "No kept runs yet. Keep one from a run's page first, with the ☆ on its page."
+        empty: "No kept run with its files yet. Keep one from its run's page, with the ☆."
       },
       newFolder: {
         label: "Folder name",
         placeholder: "my-new-folder",
-        hint: "Created in data/exports/<name>/. Letters, digits, '.', '_' and '-' only, up to 80 characters."
+        hint: "Created in data/exports/<name>/. Letters, digits, '.', '_' and '-' only, starting with a letter or digit, up to 80 characters."
       },
       snapshotNotice: (files: number, size: string) =>
         `No git here: the lab imports a copy of this folder (${files} files, ${size}) and pins it. Apply writes back only files you have not edited since.`,
@@ -188,12 +188,12 @@ const MESSAGES = defineMessages({
         label: "Corrida guardada",
         hint: "El lab la exporta a una carpeta nueva en data/exports/ y la tarea arranca ahí. Aplicar escribe en esa exportación; la corrida en sí nunca se toca.",
         placeholder: "Elegí una corrida guardada…",
-        empty: "Todavía no guardaste ninguna corrida. Guardá una desde su página, con el ☆."
+        empty: "Todavía no hay corridas guardadas con sus archivos. Guardá una desde su página, con el ☆."
       },
       newFolder: {
         label: "Nombre de la carpeta",
         placeholder: "mi-carpeta-nueva",
-        hint: "Se crea en data/exports/<nombre>/. Solo letras, dígitos, '.', '_' y '-', hasta 80 caracteres."
+        hint: "Se crea en data/exports/<nombre>/. Solo letras, dígitos, '.', '_' y '-', empezando por letra o dígito, hasta 80 caracteres."
       },
       snapshotNotice: (files: number, size: string) =>
         `No hay git acá: el lab importa una copia de esta carpeta (${files} archivos, ${size}) y la fija. Aplicar solo escribe en los archivos que no editaste desde entonces.`,
@@ -275,8 +275,9 @@ function linesOf(text: string): string[] {
     .filter(Boolean);
 }
 
-// Mirrors the API's own check for `new_folder`: letters, digits, '.', '_', '-'.
-const NEW_FOLDER_NAME = /^[A-Za-z0-9._-]{1,80}$/;
+// Mirrors the API's own check for `new_folder` (`_FOLDER_NAME`): a letter or
+// digit first, then letters, digits, '.', '_', '-'; at most 80 characters.
+const NEW_FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 export function AdhocTasks() {
   const m = useMessages(MESSAGES);
@@ -401,9 +402,10 @@ export function AdhocTasks() {
     if (!showForm || libraryItems) {
       return;
     }
+    // Only runs that still have their files: the task starts from a fresh export.
     api
       .listLibrary()
-      .then(setLibraryItems)
+      .then((items) => setLibraryItems(items.filter((item) => item.has_workspace)))
       .catch(() => setLibraryItems([]));
   }, [showForm, libraryItems]);
 

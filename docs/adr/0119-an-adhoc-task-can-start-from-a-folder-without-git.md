@@ -39,8 +39,9 @@ file against that snapshot's content instead of asking `git status`.**
    - dependency, build and cache folders (`adhoc_git.NOISE_DIRS` and the
      library's `EXPORT_SKIP`), including nested `.git` folders;
    - private files a git folder would never have committed: `.env` and
-     `.env.*` (templates such as `.env.example` stay), `*.pem`, `*.key` and
-     `id_rsa`-style keys. The snapshot is what the agent reads, which may be a
+     `.env.*` (templates such as `.env.example` stay), `.envrc`, `.npmrc`,
+     `.pypirc`, `.netrc`, `*.pem`, `*.key`, `*.p12`, `*.pfx` and `id_rsa`-style
+     keys. The snapshot is what the agent reads, which may be a
      cloud model.
 
    Symlinks are copied as links, never followed. The lab runs `git init`, then
@@ -49,7 +50,10 @@ file against that snapshot's content instead of asking `git status`.**
    the task's `base_commit`; runs, patch, metrics, judge and comparison work
    unchanged. The operator's folder is only read. A folder over
    `HARNESS_LAB_ADHOC_SNAPSHOT_MAX_MB` (default 2048, counted without what is
-   left out) is refused, naming its largest subfolders.
+   left out) is refused, naming its largest subfolders. So is a folder that
+   holds the lab itself (possible when the local sources root sits above the
+   lab): its copy would land inside it and copy itself until the path is too
+   long.
 2. **Three starting points.** `POST /api/adhoc/tasks` takes exactly one:
    - `source`: a folder under the local sources root, git or not.
    - `library_run_id`: the kept run is exported now to a new folder, as the

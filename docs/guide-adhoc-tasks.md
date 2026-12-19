@@ -98,12 +98,14 @@ from the same files. Your folder gets no `.git` and no commit.
 
 - **What is left out of the copy.** Dependency, build and cache folders
   (`node_modules`, `.venv`, `__pycache__`, `.godot`, …) and private files
-  (`.env` and `.env.*`, `*.pem`, `*.key`, `id_rsa`-style keys) are left out;
+  (`.env` and `.env.*`, `.envrc`, `.npmrc`, `.pypirc`, `.netrc`, `*.pem`,
+  `*.key`, `*.p12`, `*.pfx`, `id_rsa`-style keys) are left out;
   `.env.example` and other templates stay. A `.gitignore` in the folder also
   applies.
 - **Size limit.** A folder over `HARNESS_LAB_ADHOC_SNAPSHOT_MAX_MB` (default
   2048 MB, not counting what is left out) is refused, naming its largest
-  subfolders.
+  subfolders. A folder that holds the lab itself is refused too: pick a
+  folder inside it, or one beside the lab.
 - **Apply** writes the change only if every file it touches still holds what
   the snapshot held: if you edited one since creating the task, Apply refuses
   and names it. Start a new task from the folder as it is now. **Undo** works
@@ -184,7 +186,7 @@ above; keeping is about the task and its measurements.
 | Apply fails with "could not mount your folder" | Docker Desktop does not share it | add it under File sharing |
 | "uncommitted changes in files this change touches" | your work in progress overlaps the change | commit or stash, then apply |
 | "does not fit your current files" | you changed the same lines since the task was created | use the copy command (`--3way`) and resolve, or create a new task on your new HEAD |
-| "Interrupted by a worker restart" | the stack restarted during an apply | check `git status` in the folder before trying again |
+| "Interrupted by a worker restart" | the stack restarted during an apply | check the files the change touches (`git status`, if the folder has git) before trying again |
 | The run did not see my latest edit | only commits are copied (or, without git, the folder as it was at task creation) | commit, then create a new task |
 | "changed since the task was created" (folder without git) | you edited a file the change touches | create a new task from the folder as it is now |
 | "too big to import" | the folder without git is over the snapshot limit | pick a subfolder, or raise `HARNESS_LAB_ADHOC_SNAPSHOT_MAX_MB` |

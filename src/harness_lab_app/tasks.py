@@ -4076,8 +4076,9 @@ def _release_stuck_adhoc_applies() -> None:
                     "applied" if row.apply_state == "undoing" else "failed"
                 )
                 row.apply_error = (
-                    "Interrupted by a worker restart. Check the folder with "
-                    "`git status` before trying again."
+                    "Interrupted by a worker restart. Check the files the change "
+                    "touches (with `git status` if the folder has git) before "
+                    "trying again."
                 )
                 session.add(row)
         session.commit()
