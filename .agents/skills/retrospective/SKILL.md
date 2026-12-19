@@ -18,7 +18,8 @@ not re-derive it. Keeps `memory/` a living, trustworthy asset.
 ## Output Format
 
 - Concise entries appended to the correct memory file:
-  - `memory/learnings.md` — facts and gotchas (dated entry format).
+  - `memory/learnings.md` — facts and gotchas (dated entry format), and attempts
+    at a recurring problem (problem and attempt format, see `memory/README.md`).
   - `memory/patterns.md` — conventions others should follow.
   - `memory/context.md` — updated active focus / open threads.
 - A short summary of what was recorded.
@@ -30,6 +31,12 @@ not re-derive it. Keeps `memory/` a living, trustworthy asset.
    code, the README, or commit messages.
 2. One fact per entry; keep entries short and self-contained.
 3. Use absolute dates (`YYYY-MM-DD`), not relative ones.
-4. Delete or correct memory entries that turned out to be wrong.
-5. If a significant, hard-to-reverse decision was made, recommend writing an ADR.
-6. Keep all artifacts in English.
+4. Correct facts that turned out to be wrong. Never delete a failed attempt: mark
+   it `Refuted` with the date and what replaced it.
+5. If the work was another try at a problem that already happened before, record
+   it as an attempt under that problem: what changed, `Expected` (as it was stated
+   before checking), what it was compared against, `Observed`, and the context.
+   Open a new problem when it has happened at least twice, or when a fix that was
+   expected to work did not hold.
+6. If a significant, hard-to-reverse decision was made, recommend writing an ADR.
+7. Keep all artifacts in English.

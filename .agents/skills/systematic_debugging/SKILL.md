@@ -27,14 +27,21 @@ trial-and-error edits. Reduces rework and keeps changes minimal and targeted.
 ## Execution Rules
 
 1. **Reproduce first.** Establish a reliable, minimal repro before changing code. If
-   you cannot reproduce it, gather more signal rather than guessing.
+   you cannot reproduce it, gather more signal rather than guessing. Then search
+   `memory/learnings.md` for the symptom: if the problem has earlier attempts,
+   read them before the first hypothesis, and do not repeat a refuted one without
+   stating what is different.
 2. **Isolate.** Narrow the failure to the smallest scope — bisect, add focused
    assertions, or read the failing path. Form one hypothesis at a time.
 3. **Confirm the cause before fixing.** State why the bug happens and back it with
    evidence. Do not edit speculatively.
 4. **Fix the cause, minimally.** Avoid broad rewrites. Do not repeatedly hammer the
    same file — if you are on the third edit, step back and re-diagnose.
-5. **Verify.** Re-run the repro and the relevant tests (`make test` / focused
-   `pytest`). Add a regression test when practical (`test-driven-development`).
+5. **Verify.** Write down what the fix should change (its `Expected`), then re-run
+   the repro and the relevant tests (`make test` / focused `pytest`). Add a
+   regression test when practical (`test-driven-development`). A fix you expected
+   to work that does not hold is an attempt: record it (Expected versus Observed)
+   in `memory/learnings.md` before the next one; it opens the problem if there is
+   none yet.
 6. **Record.** Capture any non-obvious gotcha in `memory/learnings.md`.
 7. Comply with governance: `.github/architecture.md`, `.github/standards.md`.

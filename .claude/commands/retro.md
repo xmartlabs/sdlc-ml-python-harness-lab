@@ -13,7 +13,10 @@ Steps:
    ends, new conventions. Skip anything already obvious from the code or commit
    messages.
 3. Append concise entries to the right memory file:
-   - `memory/learnings.md` — facts and gotchas (use the dated entry format).
+   - `memory/learnings.md` — facts and gotchas (use the dated entry format). If the
+     work was another try at a recurring problem, add it as an attempt under that
+     problem (Expected, Compared against, Observed, Context) and mark a failed one
+     Refuted instead of deleting it.
    - `memory/patterns.md` — new conventions others should follow.
    - `memory/context.md` — update active focus / open threads.
 4. If a significant decision was made, suggest running `/adr`.

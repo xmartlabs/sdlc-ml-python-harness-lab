@@ -855,7 +855,22 @@ check:
 	@. $(VENV_DIR)/bin/activate && bandit -r src/ tests/ scripts/ -ll -q
 	@. $(VENV_DIR)/bin/activate && mypy src/ scripts/
 	@. $(VENV_DIR)/bin/activate && PYTHONPATH=${PWD}/src pytest tests/ -n auto --cov=src --cov-report=term-missing
+	@$(MAKE) --no-print-directory check-skill-tests
 	@echo "✅ Quality gate passed (read-only)."
+
+# The skills' own tests (.github/skills*/*/tests, e.g. review_pr and
+# address_review): standard-library unittest, outside pytest's testpaths. One
+# discover per folder, so each runs as <skill>.tests and the skills' test
+# packages never clash. The template runs the same for .github/skills/.
+# -B: no __pycache__ under .github/skills*, which check-sync would see as drift.
+check-skill-tests:
+	@if [ ! -d .venv ]; then make install; fi
+	@echo "🧪 Running the skills' own tests..."
+	@for d in .github/skills/*/tests .github/skills-external/*/tests; do \
+		[ -d "$$d" ] || continue; \
+		$(VENV_DIR)/bin/python -B -m unittest discover -s "$$d" -t "$$(dirname "$$(dirname "$$d")")" -q || exit 1; \
+	done
+	@echo "✅ Skill tests passed."
 
 # Read-only frontend gate: type check, then a production build.
 #
@@ -1235,7 +1250,7 @@ clean:
 .DEFAULT_GOAL := help
 
 # Declare phony targets
-.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-reproduce harness-proposal-issue harness-proposal-outcome harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
+.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check check-skill-tests typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-reproduce harness-proposal-issue harness-proposal-outcome harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
 
 # Text gameplay contract fixture (PR1); this does not run a coding benchmark.
 # MODEL is optional and must identify an already loaded LM Studio model.

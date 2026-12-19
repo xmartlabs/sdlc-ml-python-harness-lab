@@ -12,8 +12,9 @@ Steps:
 2. Determine the next ADR number by listing `docs/adr/NNNN-*.md` and incrementing the
    highest (zero-padded to 4 digits).
 3. Create `docs/adr/<NNNN>-<kebab-title>.md` from the template, filling in Context,
-   Decision, Consequences, and Alternatives based on the conversation so far. Set
-   status to `Proposed` and the date to today.
+   Decision, Expected outcome, Consequences, and Alternatives based on the
+   conversation so far, and leave Observed outcome as `Pending`. Set status to
+   `Proposed` and the date to today.
 4. Add the new record to the index list in `docs/adr/README.md`.
 5. Show me the drafted ADR and ask for anything you had to assume.
 
