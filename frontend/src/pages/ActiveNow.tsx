@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { formatRelative } from "../dates";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { RunPauseButtons } from "../components/RunPause";
 import { Spinner } from "../components/Spinner";
 import { StateBadge } from "../components/StateBadge";
 import { WaitReason } from "../components/WaitReason";
@@ -295,7 +296,7 @@ export function ActiveNow() {
                         <td>{run.case_id}</td>
                         <td>{run.model.replace(/^gateway\//, "")}</td>
                         <td>
-                          <StateBadge state={run.state} />
+                          <StateBadge pausedAt={run.paused_at} state={run.state} />
                           {run.waiting ? (
                             <p className="muted small">
                               <WaitReason wait={run.waiting} />
@@ -305,14 +306,22 @@ export function ActiveNow() {
                         <td>{run.lane || run.waiting?.lane}</td>
                         <td title={since}>{formatRelative(since)}</td>
                         <td>
-                          <button
-                            className="ghost"
-                            disabled={busy}
-                            onClick={() => void cancelRun(run)}
-                            type="button"
-                          >
-                            {busy ? m.cancelling : m.cancel}
-                          </button>
+                          <div className="row gap">
+                            <RunPauseButtons
+                              className="ghost"
+                              onChange={load}
+                              onError={setError}
+                              run={run}
+                            />
+                            <button
+                              className="ghost"
+                              disabled={busy}
+                              onClick={() => void cancelRun(run)}
+                              type="button"
+                            >
+                              {busy ? m.cancelling : m.cancel}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -361,10 +361,13 @@ def _check_orphan_runs(session: Session) -> tuple[str, str, list[str]]:
     stuck: list[str] = []
     statement = select(Run).where(Run.state.in_([RunState.running, RunState.pending]))  # type: ignore[attr-defined]
     for run in session.exec(statement):
+        if run.paused_at is not None:
+            continue  # paused on purpose, for as long as it takes (ADR-0122)
         reference = run.started_at or run.created_at
         if (
             reference
-            and (now - _naive_utc(reference)).total_seconds() > _ORPHAN_RUN_SECONDS
+            and (now - _naive_utc(reference)).total_seconds() - run.paused_seconds
+            > _ORPHAN_RUN_SECONDS
         ):
             stuck.append(f"{run.run_id} ({run.state})")
     if stuck:

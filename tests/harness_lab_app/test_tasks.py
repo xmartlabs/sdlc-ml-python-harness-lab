@@ -1277,8 +1277,11 @@ class MemoryLeases:
         self.readers.add(run_id)
         return None
 
-    def refresh(self, run_id: str, exclusive: bool) -> bool:
+    def refresh(self, run_id: str, exclusive: bool, seconds: int = 0) -> bool:
         return self.writer == run_id if exclusive else run_id in self.readers
+
+    def reclaim(self, run_id: str, exclusive: bool) -> bool:
+        return False
 
     def release(self, run_id: str, exclusive: bool) -> None:
         self.calls.append(("release", run_id, exclusive))
@@ -1547,7 +1550,7 @@ def test_the_lease_is_refreshed_while_the_run_lasts(monkeypatch):
     leases.try_acquire("long-run", exclusive=False)
     refreshed = threading.Event()
 
-    def refresh(run_id: str, exclusive: bool) -> bool:
+    def refresh(run_id: str, exclusive: bool, seconds: int = 0) -> bool:
         refreshed.set()
         return True
 
@@ -1575,7 +1578,7 @@ def test_a_lease_that_cannot_be_refreshed_is_reported_lost(monkeypatch, refresh_
     """A refresh that fails or finds no lease means the run is unprotected."""
     from harness_lab_app import tasks
 
-    def refresh(run_id: str, exclusive: bool) -> bool:
+    def refresh(run_id: str, exclusive: bool, seconds: int = 0) -> bool:
         if isinstance(refresh_result, Exception):
             raise refresh_result
         return refresh_result
@@ -1603,7 +1606,7 @@ def test_a_lease_unreachable_for_one_refresh_is_not_lost(monkeypatch):
     answers = iter([ConnectionError("blip"), True, True, True, True, True])
     calls: list[int] = []
 
-    def refresh(run_id: str, exclusive: bool) -> bool:
+    def refresh(run_id: str, exclusive: bool, seconds: int = 0) -> bool:
         calls.append(1)
         answer = next(answers, True)
         if isinstance(answer, Exception):
@@ -1640,7 +1643,7 @@ def test_a_run_whose_lease_is_lost_is_stopped_as_a_lab_failure(monkeypatch):
     create_pending_run(engine, "lease-lost", command=["true"])
 
     class Expiring(MemoryLeases):
-        def refresh(self, run_id: str, exclusive: bool) -> bool:
+        def refresh(self, run_id: str, exclusive: bool, seconds: int = 0) -> bool:
             return False
 
     class Hanging(SubprocessRunExecutor):
@@ -1682,7 +1685,7 @@ def test_a_lease_is_given_up_before_redis_could_expire_it(monkeypatch):
     failures: list[float] = []
 
     class Down(MemoryLeases):
-        def refresh(self, run_id: str, exclusive: bool) -> bool:
+        def refresh(self, run_id: str, exclusive: bool, seconds: int = 0) -> bool:
             failures.append(clock["now"])
             raise ConnectionError("redis down")
 

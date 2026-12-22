@@ -20,6 +20,7 @@ const MESSAGES = defineMessages({
     title: "Progress",
     phase: (n: number, total: number | null) => (total ? `Phase ${n}/${total}` : `Step ${n}`),
     running: "running",
+    paused: "paused",
     done: "done",
     pending: "pending",
     lastAction: "Last action",
@@ -48,6 +49,7 @@ const MESSAGES = defineMessages({
     title: "Progreso",
     phase: (n: number, total: number | null) => (total ? `Fase ${n}/${total}` : `Paso ${n}`),
     running: "en curso",
+    paused: "en pausa",
     done: "lista",
     pending: "pendiente",
     lastAction: "Última acción",
@@ -91,7 +93,15 @@ function money(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `US$${value.toFixed(2)}`;
 }
 
-function PhaseCell({ row, current }: { row: RunPhaseProgress; current: boolean }) {
+function PhaseCell({
+  row,
+  current,
+  paused
+}: {
+  row: RunPhaseProgress;
+  current: boolean;
+  paused: boolean;
+}) {
   const m = useMessages(MESSAGES);
   const state = row.done ? "done" : current ? "running" : "pending";
   const grade = row.grade;
@@ -109,7 +119,7 @@ function PhaseCell({ row, current }: { row: RunPhaseProgress; current: boolean }
     <li className={`run-phase run-phase--${state}`} title={row.name}>
       <div className="run-phase-head">
         <span className="run-phase-label">{m.phase(row.phase, row.phase_total)}</span>
-        <span className="run-phase-state">{m[state]}</span>
+        <span className="run-phase-state">{state === "running" && paused ? m.paused : m[state]}</span>
       </div>
       <div className="run-phase-name">{row.name || " "}</div>
       <div className="run-phase-stats">
@@ -187,7 +197,7 @@ export function RunProgressPanel({ runId, live, onStopped }: Props) {
       grade: null
     });
   }
-  const slow = live ? progress.slow : null;
+  const slow = live && !progress.paused_at ? progress.slow : null;
   const now = Date.now() / 1000;
   const extendMinutes = Math.round((progress.extend_seconds || 1800) / 60);
 
@@ -250,6 +260,7 @@ export function RunProgressPanel({ runId, live, onStopped }: Props) {
           <PhaseCell
             current={live && row.step === progress.current_step}
             key={row.step}
+            paused={Boolean(progress.paused_at)}
             row={row}
           />
         ))}

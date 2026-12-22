@@ -114,6 +114,7 @@ from harness_lab_app.run_service import (
     RunBatchTooLargeError,
     RunContinueError,
     RunDeleteConflictError,
+    RunPauseError,
     RunPreflightError,
     RunRetryError,
     RunService,
@@ -3639,6 +3640,32 @@ def create_app() -> FastAPI:
         # also the page's "Stop and grade" for a slow phase.
         return RunService(session).cancel_run(run_id)
 
+    @app.post("/api/runs/{run_id}/pause")
+    def pause_run(run_id: str, session: Session = Depends(get_session)):
+        """Freeze a running run where it is, e.g. to close the laptop (ADR-0122)."""
+        service = RunService(session)
+        try:
+            service.get_run(run_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        try:
+            return service.pause_run(run_id)
+        except RunPauseError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/runs/{run_id}/unpause")
+    def unpause_run(run_id: str, session: Session = Depends(get_session)):
+        """Let a paused run go on. ``/continue`` is taken: it makes a child run."""
+        service = RunService(session)
+        try:
+            service.get_run(run_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        try:
+            return service.unpause_run(run_id)
+        except RunPauseError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     @app.post("/api/runs/{run_id}/keep-waiting")
     def keep_waiting(run_id: str, session: Session = Depends(get_session)):
         """Give a slow phase more time instead of letting its policy stop it."""
@@ -3687,6 +3714,7 @@ def create_app() -> FastAPI:
             progress, ((validation.objective or {}) if validation else {})
         )
         progress["state"] = str(run.state)
+        progress["paused_at"] = run.paused_at
         progress["extra_wait_seconds"] = int(run.extra_wait_seconds or 0)
         progress["extend_seconds"] = int(
             getattr(get_settings(), "run_phase_extend_seconds", 1800)

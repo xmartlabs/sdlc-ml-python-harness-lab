@@ -190,7 +190,9 @@ def _blocker(session: Session, task: LaneTask, runs_dir: Path) -> dict[str, Any]
     run = session.exec(select(Run).where(Run.run_id == task.subject)).first()
     if run is None:
         return row
-    if run.state == RunState.running:
+    if run.state == RunState.running and run.paused_at is not None:
+        row.update(phase="paused", since=_utc(run.paused_at))
+    elif run.state == RunState.running:
         row.update(phase="executing", since=_utc(run.started_at))
     elif run.state == RunState.pending:
         row.update(phase="waiting")

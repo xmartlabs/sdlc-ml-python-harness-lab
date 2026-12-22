@@ -124,9 +124,9 @@ def case_ranking(session: Session) -> list[dict[str, Any]]:
         if run.condition_label:
             group["conditions"].add(run.condition_label)
         if run.started_at and run.ended_at:
-            group["minutes"].append(
-                (run.ended_at - run.started_at).total_seconds() / 60
-            )
+            took = (run.ended_at - run.started_at).total_seconds()
+            # Paused, or the computer slept: not the model's time (ADR-0122).
+            group["minutes"].append(max(0.0, took - (run.paused_seconds or 0)) / 60)
         objective = (validation.objective if validation else None) or {}
         if objective:
             group["validated_runs"] += 1

@@ -302,6 +302,10 @@ export default function App() {
     return updated;
   };
 
+  const reloadRun = async (runId: string) => {
+    updateRun(await api.getRun(runId));
+  };
+
   const retryRun = async (runId: string, mode?: RetryMode) => {
     const updated = await api.retryRun(runId, mode);
     updateRun(updated);
@@ -445,6 +449,7 @@ export default function App() {
             <RunDetailRoute
               onCancelRun={cancelRun}
               onContinueRun={continueRun}
+              onReloadRun={reloadRun}
               onRetryRun={retryRun}
               onScoreRun={scoreRun}
               runs={runs}

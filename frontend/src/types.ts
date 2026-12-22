@@ -104,6 +104,12 @@ export type RunRecord = {
   created_at?: string | null;
   started_at?: string | null;
   ended_at?: string | null;
+  cancel_requested?: boolean;
+  // Pause (ADR-0122): what was asked, when the container really froze, and the
+  // seconds that were not the run's (paused, or the computer asleep).
+  pause_requested?: boolean;
+  paused_at?: string | null;
+  paused_seconds?: number;
   exit_code?: number | null;
   score?: number | null;
   interventions?: number | null;
@@ -805,6 +811,8 @@ export type RunProgress = {
   last_action: string | null;
   /** The tool call still running (asked for, no result yet), and for how long. */
   waiting_on: { tool: string; detail: string; seconds: number | null } | null;
+  /** Set while the run is paused: its clocks stand still. */
+  paused_at: string | null;
   slow: RunSlowPhase | null;
   extra_wait_seconds: number;
   extend_seconds: number;
@@ -830,7 +838,7 @@ export type RunWait = {
   blocker: {
     task: string;
     subject: string;
-    phase: "executing" | "grading" | "waiting" | null;
+    phase: "executing" | "paused" | "grading" | "waiting" | null;
     step: number | null;
     total: number | null;
     since: string | null;
@@ -847,6 +855,8 @@ export type ActiveRun = {
   lane: string;
   experiment_id: string | null;
   cancel_requested: boolean;
+  pause_requested: boolean;
+  paused_at: string | null;
   created_at: string;
   started_at: string | null;
   waiting: RunWait | null;

@@ -291,7 +291,7 @@ function createdTooltip(run: RunRecord): string {
   const lines = [m.tooltip.created(formatRunDate(run.created_at))];
   if (run.started_at) {
     const queued = formatDuration(run.created_at, run.started_at);
-    const executed = formatDuration(run.started_at, run.ended_at);
+    const executed = formatDuration(run.started_at, run.ended_at, run.paused_seconds);
     const ended = run.ended_at ? formatRunDate(run.ended_at) : m.tooltip.stillRunning;
     lines.push(m.tooltip.lastRun(formatRunDate(run.started_at), ended));
     // Queue time is not the harness being slow — with a single worker a batch
@@ -724,7 +724,7 @@ export function RunTable({ cases, onCancelRun, onCloneRun, onDeleteRun, runs }: 
                       )}
                     </span>
                     <span className="run-state-cell">
-                      <StateBadge state={run.state} />
+                      <StateBadge pausedAt={run.paused_at} state={run.state} />
                       {failure ? (
                         <span
                           className={failure.lab ? "badge warn" : "badge error"}

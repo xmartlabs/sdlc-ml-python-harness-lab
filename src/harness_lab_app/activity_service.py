@@ -36,6 +36,8 @@ def _run_row(
         "lane": run.lane or "",
         "experiment_id": run.experiment_id,
         "cancel_requested": run.cancel_requested,
+        "pause_requested": run.pause_requested,
+        "paused_at": run.paused_at,
         "created_at": run.created_at,
         "started_at": run.started_at,
         # Why a pending run has not started; None when it is not known.

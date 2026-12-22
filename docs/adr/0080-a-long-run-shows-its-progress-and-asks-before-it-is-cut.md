@@ -31,7 +31,8 @@ lab supervised long runs:
 
 1. **Budgets run on the wall clock.** The watchdog reads `time.time()` through one
    function, `tasks._wall_clock`. Time the host spent asleep is time the operator
-   waited, and it counts.
+   waited, and it counts. *(Superseded by ADR-0122: that time is measured, recorded
+   and excluded.)*
 2. **A cut run is graded on the work it left.** After a `timeout`, `stalled`,
    `slow_phase` or `cancelled` stop:
    - the worker archives the live workspace to `data/runs/<id>/workspace` (the
