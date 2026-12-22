@@ -67,13 +67,15 @@ const NO_EFFORT_MODELS = new Set(["claude-haiku-4-5-20251001"]);
 // the CLI's --model, so keep them to ids the CLI accepts. Edit these as new
 // versions ship — this is the systematic-lab knob for host harnesses.
 export const HARNESS_NATIVE_MODELS: Record<string, ModelOption[]> = {
-  // Current generation first (cached 2026-11-15); the previous ones stay so new
+  // Current generation first (cached 2026-12-21); the previous ones stay so new
   // runs can be compared with the archive, which is mostly Haiku 4.5.
   claude: [
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
     { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5 (previous)" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (previous)" },
     { id: "claude-fable-5-1", label: "Claude Fable 5.1 (previous)" },
     { id: "claude-sonnet-5", label: "Claude Sonnet 5 (previous)" },
     { id: "claude-opus-4-8", label: "Claude Opus 4.8 (previous)" },
@@ -81,7 +83,7 @@ export const HARNESS_NATIVE_MODELS: Record<string, ModelOption[]> = {
   ],
   // Offline fallback of native_models.NATIVE_MODELS (the API serves the live
   // list). codex ids: `codex debug models --bundled` on codex-cli 0.171.0
-  // (gpt-6.3-astra on 0.177.3);
+  // (gpt-6.3-astra on 0.177.3; the same catalog on 0.179.0);
   // gemini ids: `gemini --list-models` on gemini-cli 0.70.0. Leaving the model
   // empty keeps the CLI's own default.
   codex: [

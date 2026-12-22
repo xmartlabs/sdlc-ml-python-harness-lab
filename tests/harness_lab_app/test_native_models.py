@@ -15,8 +15,8 @@ def test_the_current_generation_leads_and_is_ordered_smallest_first():
     claude = [m for m in NATIVE_MODELS["claude"] if m["generation"] == "current"]
     assert [m["id"] for m in claude[:3]] == [
         "claude-haiku-5-5",
-        "claude-sonnet-5-5",
-        "claude-opus-5-5",
+        "claude-sonnet-5-6",
+        "claude-opus-5-6",
     ]
     assert all(m["size_rank"] for m in NATIVE_MODELS["claude"])
 
@@ -31,6 +31,44 @@ def test_fable_5_2_is_the_current_fable_and_5_1_stays_for_the_archive():
         if m["generation"] == "current" and "fable" in m["id"]
     ]
     assert current_fables == ["claude-fable-5-2"]
+
+
+def test_opus_5_6_is_the_current_opus_and_5_5_stays_for_the_archive():
+    by_id = {m["id"]: m for m in NATIVE_MODELS["claude"]}
+    assert by_id["claude-opus-5-6"]["generation"] == "current"
+    assert by_id["claude-opus-5-5"]["generation"] == "previous"
+    current_opus = [
+        m["id"]
+        for m in NATIVE_MODELS["claude"]
+        if m["generation"] == "current" and "opus" in m["id"]
+    ]
+    assert current_opus == ["claude-opus-5-6"]
+
+
+def test_opus_5_6_needs_a_cli_that_knows_it():
+    """2.1.354 is the Claude Code release whose changelog adds Opus 5.6."""
+    assert min_claude_cli_version("claude-opus-5-6") == "2.1.354"
+    assert claude_cli_too_old("claude-opus-5-6", "2.1.345") == "2.1.354"
+    assert claude_cli_too_old("claude-opus-5-6", "2.1.354 (Claude Code)") is None
+
+
+def test_sonnet_5_6_is_the_current_sonnet_and_5_5_stays_for_the_archive():
+    by_id = {m["id"]: m for m in NATIVE_MODELS["claude"]}
+    assert by_id["claude-sonnet-5-6"]["generation"] == "current"
+    assert by_id["claude-sonnet-5-5"]["generation"] == "previous"
+    current_sonnets = [
+        m["id"]
+        for m in NATIVE_MODELS["claude"]
+        if m["generation"] == "current" and "sonnet" in m["id"]
+    ]
+    assert current_sonnets == ["claude-sonnet-5-6"]
+
+
+def test_sonnet_5_6_needs_a_cli_that_knows_it():
+    """2.1.354 is also the release whose changelog adds Sonnet 5.6."""
+    assert min_claude_cli_version("claude-sonnet-5-6") == "2.1.354"
+    assert claude_cli_too_old("claude-sonnet-5-6", "2.1.345") == "2.1.354"
+    assert claude_cli_too_old("claude-sonnet-5-6", "2.1.355 (Claude Code)") is None
 
 
 def test_fable_5_2_needs_a_cli_that_knows_it():

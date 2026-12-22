@@ -117,7 +117,7 @@ def test_preflight_blocks_a_docker_codex_run_without_a_subscription_login(
         "worker_facts",
         lambda **_k: {
             "runner_image_present": True,
-            "cli_versions": {"codex": "0.177.3"},
+            "cli_versions": {"codex": "0.179.0"},
         },
     )
     service = RunService.__new__(RunService)

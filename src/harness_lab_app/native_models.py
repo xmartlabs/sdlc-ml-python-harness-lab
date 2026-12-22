@@ -28,8 +28,8 @@ if TYPE_CHECKING:
 # selector is not offered for it.
 EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 
-# Current generation as of 2026-11 (Claude 5.5 family and Fable 5.2); previous
-# models stay so new runs can be compared with the archive.
+# Current generation as of 2026-12 (Haiku 5.5, Sonnet and Opus 5.6, Fable
+# 5.2); previous models stay so new runs can be compared with the archive.
 NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
     "claude": [
         {
@@ -40,15 +40,15 @@ NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
             "effort_levels": list(EFFORT_LEVELS),
         },
         {
-            "id": "claude-sonnet-5-5",
-            "label": "Claude Sonnet 5.5",
+            "id": "claude-sonnet-5-6",
+            "label": "Claude Sonnet 5.6",
             "generation": "current",
             "size_rank": 2,
             "effort_levels": list(EFFORT_LEVELS),
         },
         {
-            "id": "claude-opus-5-5",
-            "label": "Claude Opus 5.5",
+            "id": "claude-opus-5-6",
+            "label": "Claude Opus 5.6",
             "generation": "current",
             "size_rank": 3,
             "effort_levels": list(EFFORT_LEVELS),
@@ -68,10 +68,24 @@ NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
             "effort_levels": [],
         },
         {
+            "id": "claude-sonnet-5-5",
+            "label": "Claude Sonnet 5.5",
+            "generation": "previous",
+            "size_rank": 2,
+            "effort_levels": list(EFFORT_LEVELS),
+        },
+        {
             "id": "claude-sonnet-5",
             "label": "Claude Sonnet 5",
             "generation": "previous",
             "size_rank": 2,
+            "effort_levels": list(EFFORT_LEVELS),
+        },
+        {
+            "id": "claude-opus-5-5",
+            "label": "Claude Opus 5.5",
+            "generation": "previous",
+            "size_rank": 3,
             "effort_levels": list(EFFORT_LEVELS),
         },
         {
@@ -93,6 +107,8 @@ NATIVE_MODELS: dict[str, list[dict[str, Any]]] = {
     # the catalog the pinned binary ships, read with `codex debug models
     # --bundled` on codex-cli 0.171.0 (2026-11-20); gpt-6.3-astra from 0.177.3
     # (2026-12-12), whose `codex exec --help` lists the lab's flags unchanged.
+    # 0.179.0 (2026-12-22) ships the same catalog; its `codex exec --help` only
+    # adds --subagents / --no-subagents, which the lab does not pass.
     # That proves the CLI knows the slug, not that a given ChatGPT plan grants
     # it: the run form defaults
     # to the CLI's own choice, and an id the plan refuses fails with the CLI's
@@ -350,7 +366,7 @@ def parse_agy_models(text: str) -> list[dict[str, Any]]:
 # (flags, event schema, skill discovery, auth storage). An older CLI is refused
 # at preflight: `codex --full-auto` is how a schema change looks when it is not.
 MIN_NATIVE_CLI_VERSION: dict[str, str] = {
-    "codex": "0.177.3",
+    "codex": "0.179.0",
     "gemini": "0.70.0",
     "antigravity_cli": "1.5.14",
 }
@@ -384,11 +400,14 @@ def native_cli_too_old(harness: str, cli_version: str) -> str | None:
 # the 5.5 family and Fable 5.1 shipped together, so they share it as a floor.
 # Fable 5.2 is refused by the CLI itself, before any request: 2.1.309 answers
 # `unrecognized_model` (probed 2026-11-15). 2.1.321 is the release whose
-# changelog adds it.
+# changelog adds it. Opus 5.6 and Sonnet 5.6: 2.1.354 is the release whose
+# changelog adds them (2026-12-21); not probed with an older CLI.
 MIN_CLAUDE_CLI_VERSION: dict[str, str] = {
     "claude-haiku-5-5": "2.1.280",
     "claude-sonnet-5-5": "2.1.280",
     "claude-opus-5-5": "2.1.280",
+    "claude-opus-5-6": "2.1.354",
+    "claude-sonnet-5-6": "2.1.354",
     "claude-fable-5-1": "2.1.280",
     "claude-fable-5-2": "2.1.321",
 }

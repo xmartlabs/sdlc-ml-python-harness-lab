@@ -50,10 +50,10 @@ Runs → New run** for a single run:
    a good clean probe) or `todo-web-v1` (a page graded in a real browser).
 2. **Harness** — `claude`, `codex` or `gemini`.
 3. **Executor model** — the dropdown shows that CLI's **native models**:
-   - claude → Claude Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.2, then the
+   - claude → Claude Opus 5.6 / Sonnet 5.6 / Haiku 5.5 / Fable 5.2, then the
      previous generation; a model your gateway does not serve is marked
    - codex → the ids in the pinned CLI's own catalog (`codex debug models
-     --bundled`, codex-cli 0.177.3): GPT-6.2-Sol, GPT-6.3-Astra, GPT-6.1 Terra,
+     --bundled`, codex-cli 0.179.0): GPT-6.2-Sol, GPT-6.3-Astra, GPT-6.1 Terra,
      then the previous generation. Leave it empty for the CLI's default.
    - gemini → Auto, Gemini 2.5 Pro, Gemini 3.5 Flash, Gemini 3.1 Flash-Lite
      (`gemini --list-models`, gemini-cli 0.70.0).
