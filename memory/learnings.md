@@ -23,6 +23,18 @@ or when a fix you expected to work does not hold):
 - **Context:** <model, dataset, environment, version>
 -->
 
+## 2026-12-22 — A finished run still holds its lane while it is graded
+
+- A run's state changes when its agent stops, but its Celery task goes on with
+  the checks, the score and the per-step reward. `opencity-web-v1-K-003` held
+  the `runs` lane for 23 minutes after it read as finished, and the next run
+  looked stuck. Before calling a pending run stuck, ask Celery what is active
+  (`inspect().active()`), not the `run` table. The UI now says it (ADR-0121).
+- The shared-tree lease is not proof of who holds a lane: it lapses when the
+  Mac sleeps, and nothing takes it again.
+- Closing the lid sleeps the Mac even under `caffeinate`. It cut
+  `opencity-web-v1-K-001` at step 4 of 5 ("Shared-tree lease lost").
+
 ## 2026-12-19 — The lab cannot take a template v2.x release through harness-sync-branch
 
 - The lab is at template sync protocol 1, and template v2.x requires 2:

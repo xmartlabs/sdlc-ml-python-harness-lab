@@ -16,6 +16,7 @@ import { RunProgressPanel } from "../components/RunProgressPanel";
 import { RunPromptView } from "../components/RunPromptView";
 import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
+import { RunWaitNotice } from "../components/WaitReason";
 import { formatDuration, formatRunDate } from "../dates";
 import { harnessLabel } from "../harnesses";
 import { armLabel, HarnessModelChooser } from "../components/guide/HarnessModelChooser";
@@ -1550,6 +1551,7 @@ export function RunDetail({
           <Link to="/system/guide?doc=read-results">{m.howToRead}</Link>
         </p>
       </div>
+      {run.state === "pending" ? <RunWaitNotice runId={run.run_id} /> : null}
       <div className="run-tabs">
         {/* Play only when the case ships a game (ADR-0078, ADR-0117); Replay
             only when the run has a graded racing episode (ADR-0103). */}

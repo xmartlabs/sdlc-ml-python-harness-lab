@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -12,6 +13,7 @@ from harness_lab_app.case_service import CaseService
 from harness_lab_app.config import get_settings
 from harness_lab_app.executors import SubprocessRunExecutor, get_executor
 from harness_lab_app.models import Run, RunEvent, Validation, utc_now
+from harness_lab_app.run_progress import GRADING_STATE_FILE
 from harness_lab_app.run_service import RunService
 from harness_lab_app.target_service import TargetError, TargetService
 from harness_lab_app.validation import (
@@ -25,6 +27,8 @@ from harness_lab_app.validation import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from harness_lab_app.executors import RunExecutor
 
 
@@ -428,6 +432,27 @@ class ValidationService:
         Stored on ``Validation.objective["per_step"]`` and returned; None when
         the run left no per-step record at all.
         """
+        try:
+            return self._validate_steps(run_id)
+        finally:
+            self._clear_grading(run_id)
+
+    def _note_grading(self, run_dir: Path, step: int, total: int) -> None:
+        """Say which step is being graded, for whoever waits for this lane.
+
+        Best effort: a grade never depends on it.
+        """
+        path = run_dir / GRADING_STATE_FILE
+        tmp = path.with_suffix(".json.tmp")
+        with contextlib.suppress(OSError):
+            tmp.write_text(json.dumps({"step": step, "total": total}))
+            tmp.replace(path)
+
+    def _clear_grading(self, run_id: str) -> None:
+        with contextlib.suppress(OSError):
+            (self._run_dir(run_id) / GRADING_STATE_FILE).unlink(missing_ok=True)
+
+    def _validate_steps(self, run_id: str) -> dict[str, Any] | None:
         from harness_lab_app.attribution_service import AttributionService
         from harness_lab_app.step_reward import (
             build_trajectory,
@@ -460,6 +485,7 @@ class ValidationService:
         costs = self._step_costs(run_id, steps_numbers)
         rows: list[dict[str, Any]] = []
         for step in steps_numbers:
+            self._note_grading(run_dir, step, steps_numbers[-1])
             step_meta = meta.get(step, {})
             row: dict[str, Any] = {
                 "step": step,

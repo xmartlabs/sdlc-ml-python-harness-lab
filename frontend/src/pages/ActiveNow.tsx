@@ -6,6 +6,7 @@ import { formatRelative } from "../dates";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Spinner } from "../components/Spinner";
 import { StateBadge } from "../components/StateBadge";
+import { WaitReason } from "../components/WaitReason";
 import { IconSettings } from "../components/icons";
 import { defineMessages, useMessages } from "../i18n";
 import type { ActiveRun, ActiveSandbox, ActivityReport } from "../types";
@@ -295,8 +296,13 @@ export function ActiveNow() {
                         <td>{run.model.replace(/^gateway\//, "")}</td>
                         <td>
                           <StateBadge state={run.state} />
+                          {run.waiting ? (
+                            <p className="muted small">
+                              <WaitReason wait={run.waiting} />
+                            </p>
+                          ) : null}
                         </td>
-                        <td>{run.lane}</td>
+                        <td>{run.lane || run.waiting?.lane}</td>
                         <td title={since}>{formatRelative(since)}</td>
                         <td>
                           <button

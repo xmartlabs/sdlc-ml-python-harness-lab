@@ -12,6 +12,7 @@ from sqlmodel.pool import StaticPool
 
 from harness_lab_app import validation_service as vs_module
 from harness_lab_app.models import Case, CaseStatus, CaseType
+from harness_lab_app.run_progress import GRADING_STATE_FILE, read_grading_state
 from harness_lab_app.run_service import RunService
 from harness_lab_app.schemas import RunConfigCreate, RunCreate
 from harness_lab_app.validation_service import ValidationService
@@ -353,6 +354,29 @@ def test_validate_steps_grades_every_snapshot_and_finds_the_resolving_step(
         stored = ValidationService(session).get_validation("run-steps")
         assert stored is not None
         assert stored.objective["per_step"]["steps_to_resolve"] == 2
+
+
+def test_validate_steps_says_which_step_it_grades_and_clears_it(patched_settings):
+    engine = make_engine()
+    seen: list[dict[str, int]] = []
+    run_dir = patched_settings / "run-steps"
+
+    class WatchingExecutor(SnapshotAwareExecutor):
+        def start(self, run_id: str, command: list[str], **kwargs) -> FakeHandle:
+            state = read_grading_state(run_dir)
+            if state not in seen:
+                seen.append(state)
+            return super().start(run_id, command, **kwargs)
+
+    with Session(engine) as session:
+        seed_case_and_run(session, "run-steps", run_dir)
+        _seed_steps(run_dir, 2)
+        ValidationService(session, executor=WatchingExecutor(set())).validate_steps(
+            "run-steps"
+        )
+
+    assert seen == [{"step": 1, "total": 2}, {"step": 2, "total": 2}]
+    assert not (run_dir / GRADING_STATE_FILE).exists()
 
 
 def test_validate_steps_is_none_for_a_run_without_step_records(patched_settings):

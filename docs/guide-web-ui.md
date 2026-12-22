@@ -1687,9 +1687,20 @@ button to stop each one. It refreshes every 5 seconds.
   up until someone stops them, so this is where a forgotten *Play* shows. *Open*
   goes to the running one; *Stop all* closes every one.
 - **Runs**: queued (`pending`) or executing. *Cancel* is the run page's cancel:
-  the run is graded on the work it left (ADR-0080).
+  the run is graded on the work it left (ADR-0080). A queued run says what it is
+  waiting for, and its own page shows the same line (ADR-0121):
+  - the run or task holding its queue. A run whose agent has finished still holds
+    it while the worker grades each step, although it already shows as completed;
+  - how many tasks go before it;
+  - the run on the other queue, when one of the two changes the lab's skills;
+  - that no worker answers for its queue, or that it is in no queue. These two do
+    not solve themselves: check Health, or cancel the run and retry it.
 
-The list comes from the lab's database (`GET /api/activity`). The API has no
+  Otherwise the run starts by itself. Cancelling it and creating it again does
+  not make it start sooner.
+
+The list comes from the lab's database (`GET /api/activity`), and the reason a run
+waits from the queue itself (`GET /api/runs/{id}/waiting`). The API has no
 docker socket, so on open, and on **Check containers**, the page asks the
 worker to compare the sandbox rows with the containers docker really has
 (`POST /api/activity/reconcile`). A row whose container is gone is marked stopped,
