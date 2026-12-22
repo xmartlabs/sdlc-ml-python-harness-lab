@@ -150,6 +150,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0118 — Godot is graded on Compatibility; Forward+ is for stills and movies](0118-godot-is-graded-on-compatibility-and-forward-plus-is-for-stills-and-movies.md)
 - [0119 — An ad hoc task can start from a folder without git](0119-an-adhoc-task-can-start-from-a-folder-without-git.md)
 - [0120 — Memory records attempts, and review comments reach it](0120-memory-records-attempts-and-review-comments-reach-it.md)
+- [0121 — A pending run says what it waits for](0121-a-pending-run-says-what-it-waits-for.md)
 
 ## Why ADRs exist
 

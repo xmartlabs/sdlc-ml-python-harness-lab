@@ -820,6 +820,23 @@ export type SandboxRecord = {
   error: string | null;
 };
 
+// Why a pending run has not started (GET /api/runs/{id}/waiting), read from the
+// queue. `blocker` is the task holding the lane; a run being graded after its
+// agent stopped already reads as finished everywhere else.
+export type RunWait = {
+  kind: "busy" | "shared_tree" | "no_worker" | "next" | "not_queued";
+  lane: string;
+  ahead: number;
+  blocker: {
+    task: string;
+    subject: string;
+    phase: "executing" | "grading" | "waiting" | null;
+    step: number | null;
+    total: number | null;
+    since: string | null;
+  } | null;
+};
+
 // What the lab has running now (GET /api/activity), for System → Active now.
 export type ActiveRun = {
   run_id: string;
@@ -832,6 +849,7 @@ export type ActiveRun = {
   cancel_requested: boolean;
   created_at: string;
   started_at: string | null;
+  waiting: RunWait | null;
 };
 
 export type ActiveSandbox = {

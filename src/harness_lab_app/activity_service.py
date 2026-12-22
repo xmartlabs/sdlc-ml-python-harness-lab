@@ -5,7 +5,8 @@ Two lists:
 - runs waiting in the queue (``pending``) or executing (``running``);
 - sandbox containers (play, terminal, desktop) that are starting or up.
 
-Read from the database only. The API holds no docker socket (ADR-0002), so a
+Read from the database, except why a queued run waits, which the caller reads
+from the queue (:mod:`harness_lab_app.run_waits`). The API holds no docker socket (ADR-0002), so a
 row is what the lab believes is running. Stopping goes through the same worker
 tasks as the run page's buttons, and those also clear a row whose container is
 already gone.
@@ -23,7 +24,9 @@ from harness_lab_app.sandbox_service import SandboxService
 ACTIVE_RUN_STATES = (RunState.pending, RunState.running)
 
 
-def _run_row(run: Run, config: RunConfig | None) -> dict[str, Any]:
+def _run_row(
+    run: Run, config: RunConfig | None, waiting: dict[str, Any] | None
+) -> dict[str, Any]:
     return {
         "run_id": run.run_id,
         "state": str(run.state),
@@ -35,11 +38,18 @@ def _run_row(run: Run, config: RunConfig | None) -> dict[str, Any]:
         "cancel_requested": run.cancel_requested,
         "created_at": run.created_at,
         "started_at": run.started_at,
+        # Why a pending run has not started; None when it is not known.
+        "waiting": waiting,
     }
 
 
-def active_now(session: Session) -> dict[str, list[dict[str, Any]]]:
-    """Runs in the queue or in flight, and sandboxes still up, oldest first."""
+def active_now(
+    session: Session, waits: dict[str, dict[str, Any]] | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    """Runs in the queue or in flight, and sandboxes still up, oldest first.
+
+    ``waits`` is why each pending run waits (:mod:`run_waits`), by run id.
+    """
     runs = list(
         session.exec(
             select(Run)
@@ -60,7 +70,10 @@ def active_now(session: Session) -> dict[str, list[dict[str, Any]]]:
         SandboxService(session).list_active(), key=lambda item: item.created_at
     )
     return {
-        "runs": [_run_row(run, configs.get(run.run_config_id)) for run in runs],
+        "runs": [
+            _run_row(run, configs.get(run.run_config_id), (waits or {}).get(run.run_id))
+            for run in runs
+        ],
         "sandboxes": [
             {
                 "run_id": sandbox.run_id,

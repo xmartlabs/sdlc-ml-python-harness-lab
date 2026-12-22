@@ -51,6 +51,17 @@ def test_lists_queued_and_running_runs_but_not_finished_ones():
     assert running["lane"] == "runs-3d"
 
 
+def test_a_queued_run_carries_why_it_waits():
+    wait = {"kind": "next", "lane": "runs", "ahead": 0, "blocker": None}
+    with _session() as session:
+        _run(session, "tetris-v2-K-001", RunState.pending, "tetris-v2")
+        _run(session, "chess3d-v1-K-002", RunState.running, "chess3d-v1")
+
+        runs = active_now(session, {"tetris-v2-K-001": wait})["runs"]
+
+    assert [row["waiting"] for row in runs] == [wait, None]
+
+
 def test_lists_sandboxes_starting_or_up_but_not_stopped_or_failed():
     with _session() as session:
         sandboxes = SandboxService(session)

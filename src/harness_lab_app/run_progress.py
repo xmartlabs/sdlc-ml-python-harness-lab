@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 
 LIVE_STEPS_FILE = "live_steps.json"
 SLOW_STATE_FILE = "slow_phase.json"
+# Which step the worker is grading once the agent has stopped. Exists only while
+# ``ValidationService.validate_steps`` runs.
+GRADING_STATE_FILE = "grading_state.json"
 
 _PHASE_RE = re.compile(r"^## Phase (\d+) of (\d+)\s*[—-]\s*(.+?)\s*$", re.MULTILINE)
 # A step exists once the harness writes either of its streams: the event
@@ -381,3 +384,12 @@ def read_progress(
         "waiting_on": _waiting_on(current_waiting, now),
         "slow": slow or None,
     }
+
+
+def read_grading_state(run_dir: Path) -> dict[str, int]:
+    """``{step, total}`` of the step being graded, or empty when none is."""
+    state = _read_json(run_dir / GRADING_STATE_FILE)
+    step, total = state.get("step"), state.get("total")
+    if isinstance(step, int) and isinstance(total, int):
+        return {"step": step, "total": total}
+    return {}
