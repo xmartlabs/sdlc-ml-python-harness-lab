@@ -547,7 +547,7 @@ def test_preflight_accepts_a_signed_in_runner(
     _connect(harness)
     facts = {
         "runner_image_present": True,
-        "cli_versions": {"codex": "0.177.3", "gemini": "0.70.0"},
+        "cli_versions": {"codex": "0.179.0", "gemini": "0.70.0"},
     }
     service = _service(monkeypatch, "docker", facts)
 
@@ -562,7 +562,7 @@ def test_preflight_accepts_a_signed_in_runner(
         ({"runner_image_present": True, "cli_versions": {}}, "no codex CLI"),
         (
             {"runner_image_present": True, "cli_versions": {"codex": "0.120.0"}},
-            "verified on 0.177.3",
+            "verified on 0.179.0",
         ),
     ],
 )
@@ -593,7 +593,7 @@ def test_preflight_refuses_an_api_key_session_and_a_gateway_model(
     monkeypatch.setenv("HARNESS_LAB_AUTH_DIR", str(tmp_path))
     root = native_auth.ensure_session_dir("codex")
     (root / "auth.json").write_text(json.dumps({"OPENAI_API_KEY": "sk-1"}))
-    facts = {"runner_image_present": True, "cli_versions": {"codex": "0.177.3"}}
+    facts = {"runner_image_present": True, "cli_versions": {"codex": "0.179.0"}}
     service = _service(monkeypatch, "docker", facts)
 
     with pytest.raises(RunPreflightError, match="per token"):
