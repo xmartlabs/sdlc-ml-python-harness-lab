@@ -516,6 +516,28 @@ def test_join_reports_whether_the_live_grade_finished(tmp_path: Path) -> None:
     assert grader.join(5) is True
 
 
+def test_only_what_the_grader_measured_itself_is_handed_on(tmp_path: Path) -> None:
+    """The agent's container can write ``live_steps.json`` (ADR-0123)."""
+    steps = tmp_path / "steps"
+    for number in (1, 2, 3):
+        (steps / f"step-{number}.snapshot").mkdir(parents=True)
+    (tmp_path / LIVE_STEPS_FILE).write_text(
+        json.dumps({"steps": {"1": {"passed": 45, "total": 45, "inconclusive": 0}}})
+    )
+
+    def grade(step: int, _first: bool) -> dict[str, Any] | None:
+        if step == 3:
+            raise RuntimeError("docker is not answering")
+        return {"passed": step, "total": 9, "inconclusive": 0}
+
+    grader = LivePhaseGrader(tmp_path, grade)
+    for number in (2, 3):
+        (steps / f"step-{number}.meta.json").write_text(json.dumps({"step": number}))
+        grader.poll()
+        assert grader.join(5) is True
+    assert grader.measured() == {2: {"passed": 2, "total": 9, "inconclusive": 0}}
+
+
 def test_the_case_declares_its_phase_budget_and_slow_policy() -> None:
     profile = profile_from_task({"phase_budget_minutes": 30, "on_slow": "wait"})
     assert profile["phase_budget_minutes"] == 30 and profile["on_slow"] == "wait"
@@ -664,7 +686,7 @@ def test_a_stalled_run_is_archived_and_graded(
         tasks, "_run_objective_validation", lambda _s, rid: graded.append(rid)
     )
     monkeypatch.setattr(
-        tasks, "_run_step_validation", lambda _s, rid: graded.append(rid)
+        tasks, "_run_step_validation", lambda _s, rid, _live: graded.append(rid)
     )
 
     class Silent(SubprocessRunExecutor):

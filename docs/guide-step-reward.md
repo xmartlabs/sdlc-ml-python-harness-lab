@@ -75,12 +75,16 @@ check, the success rate cannot tell them apart — this still can.
    git's index, so the agent's own staged changes are never touched between its
    steps — and the copy keeps the index's mtime, without which git trusts stale
    stat data and a same-size edit made in the index's second drops out of the diff.
-2. **The worker grades every snapshot after the run**, with the case's validation
+2. **The worker grades every snapshot once**, with the case's validation
    commands, the same executor and the same parser as the final validation
    ([ADR-0075](adr/0075-every-arm-is-measured-by-the-same-instrument.md)). A
    command that does not name the workspace (a tamper guard on the lab's own git
    state) is left out of the per-step pass: it would grade the final state and
-   credit it to every step. The SWE lane needs no re-run: the runner already
+   credit it to every step. A phased run's steps are graded as they finish, and
+   that grade is kept; the pass after the run grades only the steps that have none
+   or that had an inconclusive check
+   ([ADR-0123](adr/0123-a-step-graded-live-is-not-graded-again.md)). Validating a
+   run again by hand grades every step. The SWE lane needs no re-run: the runner already
    measured F2P/P2P live, and progress there is the share of FAIL_TO_PASS fixed,
    scaled by the share of PASS_TO_PASS kept — an untouched issue is 0, not 18/19.
    **SWE-bench Pro** is the exception: its suite runs in the instance's docker

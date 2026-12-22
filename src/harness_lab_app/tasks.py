@@ -1287,6 +1287,7 @@ def _execute_pending_run(
                         run_id,
                         deadline,
                     )
+        live = live_grader.measured() if live_grader is not None else None
         exit_code = _wait_bounded(handle, run_timeout + 60)
         if agy_key:
             # Before anything reads, grades, indexes or exports the run: code
@@ -1297,7 +1298,7 @@ def _execute_pending_run(
         if outcome.stop_reason == "cancelled":
             service.mark_cancelled(run_id, exit_code)
             if _cut_measures_the_agent(outcome.stop_reason):
-                _grade_what_was_left(session, run_id, "cancelled")
+                _grade_what_was_left(session, run_id, "cancelled", live)
         elif outcome.stop_reason is not None:
             service.mark_finished(
                 run_id,
@@ -1308,7 +1309,7 @@ def _execute_pending_run(
             # left is graded rather than thrown away. A run cut because the
             # model never answered measured nothing and is not graded.
             if _cut_measures_the_agent(outcome.stop_reason):
-                _grade_what_was_left(session, run_id, outcome.stop_reason)
+                _grade_what_was_left(session, run_id, outcome.stop_reason, live)
         else:
             failure = None
             if _model_never_answered(outcome):
@@ -1330,7 +1331,7 @@ def _execute_pending_run(
                 # rubric, and has no phased checks to grade per step.
                 if not is_adhoc_id(run_id):
                     _autoscore_run(session, run_id)
-                    _run_step_validation(session, run_id)
+                    _run_step_validation(session, run_id, live)
         # Attribution is useful for any run that produced step logs
         # (including cancelled/failed), so index it regardless of outcome.
         _index_attribution(session, run_id)
@@ -1479,7 +1480,12 @@ def _archive_cut_workspace(run_id: str) -> bool:
     return True
 
 
-def _grade_what_was_left(session: Session, run_id: str, reason: str) -> None:
+def _grade_what_was_left(
+    session: Session,
+    run_id: str,
+    reason: str,
+    live: dict[int, dict[str, Any]] | None = None,
+) -> None:
     """Grade a run that was cut short on the work it had done (best-effort).
 
     The verdict stays the cut — the run is ``failed`` with its reason — and the
@@ -1509,7 +1515,7 @@ def _grade_what_was_left(session: Session, run_id: str, reason: str) -> None:
         session.commit()
         return
     _run_objective_validation(session, run_id)
-    _run_step_validation(session, run_id)
+    _run_step_validation(session, run_id, live)
 
 
 def _index_artifacts(session: Session, run_id: str) -> None:
@@ -2008,18 +2014,21 @@ def _run_objective_validation(session: Session, run_id: str) -> None:
         session.commit()
 
 
-def _run_step_validation(session: Session, run_id: str) -> None:
+def _run_step_validation(
+    session: Session, run_id: str, live: dict[int, dict[str, Any]] | None = None
+) -> None:
     """Grade every step's snapshot with the case's checks (ADR-0076).
 
     After the final validation, which installed the graders' dependencies the
-    per-step pass reuses, and before scoring, which reads the trajectory.
+    per-step pass reuses, and before scoring, which reads the trajectory. A step
+    graded while the run went on (``live``) keeps that grade (ADR-0123).
     Best-effort like every post-run step: a run with no reward curve is a run
     with a gap in a chart, never a failed run.
     """
     from harness_lab_app.validation_service import ValidationService
 
     try:
-        ValidationService(session).validate_steps(run_id)
+        ValidationService(session).validate_steps(run_id, live)
     except Exception as exc:  # the step reward must never fail the run
         session.rollback()
         session.add(
