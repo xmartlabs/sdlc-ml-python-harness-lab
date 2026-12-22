@@ -21,6 +21,12 @@ if TYPE_CHECKING:
 # The auditor's default model — "the same LLM that does the analysis".
 DEFAULT_JUDGE_MODEL = "gpt-5.4-mini"
 
+# Both judges read sections shortened by `_clip`, so both are told what that means.
+_SHORTENED_RULE = (
+    "A section ending in '[... N more characters not shown ...]' was shortened: "
+    "what you do not see there is unknown, not missing. "
+)
+
 JUDGE_SYSTEM_PROMPT = (
     "You are grading whether an autonomous coding agent RESOLVED a software "
     "engineering task. You are given the task (problem statement / prompt), the "
@@ -34,8 +40,10 @@ JUDGE_SYSTEM_PROMPT = (
     "tests or credit intentions not present in the diff. When a partial test "
     "summary is present, weight it heavily — but a check marked INCONCLUSIVE "
     "timed out, was killed, or never ran, and is evidence about the lab rather "
-    "than the agent: ignore it and judge the diff. Keep the rationale to 1-3 "
-    "sentences, and never include secrets, tokens, or local filesystem paths."
+    "than the agent: ignore it and judge the diff. "
+    + _SHORTENED_RULE
+    + "Keep the rationale to 1-3 sentences, and never include secrets, tokens, or "
+    "local filesystem paths."
 )
 
 RUBRIC_SYSTEM_PROMPT = (
@@ -66,9 +74,8 @@ RUBRIC_SYSTEM_PROMPT = (
     "when a PASS check ran it or the file list names it. A check's OUTPUT "
     "describes the repository the agent was working in; grade the agent's "
     "work, not the repository's pre-existing behaviour that the output reports. "
-    "A section ending in '[... N more characters not shown ...]' was shortened: "
-    "what you do not see there is unknown, not missing. "
-    "Treat the agent's claims as claims, not results: a report asserting a "
+    + _SHORTENED_RULE
+    + "Treat the agent's claims as claims, not results: a report asserting a "
     "feature that the diff does not implement earns nothing. When the evidence "
     "cannot distinguish two levels, take the lower one and say why. Name the "
     "level you awarded and the evidence for it in 1-3 sentences. Never include "

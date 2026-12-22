@@ -180,13 +180,18 @@ def test_the_judge_reads_the_check_results_whole():
 
 
 def test_a_shortened_section_says_what_it_left_out():
-    """A silent cut reads as the end of the evidence."""
-    message = judge.build_rubric_message(
-        task="t", rubric="r", diff="d" * 24_010, report="short"
-    )
-    assert "[... 10 more characters not shown ...]" in message
-    assert message.count("more characters not shown") == 1
-    assert "unknown, not missing" in judge.RUBRIC_SYSTEM_PROMPT
+    """A silent cut reads as the end of the evidence. Both judges clip the diff,
+    so both messages say it and both prompts say what it means."""
+    diff = "d" * 24_010
+    for message in (
+        judge.build_rubric_message(task="t", rubric="r", diff=diff, report="short"),
+        judge.build_judge_message(problem_statement="p", diff=diff, report="short"),
+    ):
+        assert message.count("[... 10 more characters not shown ...]") == 1
+        assert message.count("more characters not shown") == 1
+    for prompt in (judge.RUBRIC_SYSTEM_PROMPT, judge.JUDGE_SYSTEM_PROMPT):
+        assert "more characters not shown" in prompt
+        assert "unknown, not missing" in prompt
 
 
 def test_files_for_the_judge_are_workspace_relative_and_deduplicated(tmp_path):
