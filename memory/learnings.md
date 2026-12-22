@@ -23,6 +23,12 @@ or when a fix you expected to work does not hold):
 - **Context:** <model, dataset, environment, version>
 -->
 
+## 2026-12-22 — The live step grades were already the final ones
+
+- On all 176 steps of 87 runs that had both, the grade taken while the agent worked
+  equals the one taken after it stopped. The second pass cost OpenCity runs 10 to 14
+  minutes of their queue (ADR-0123).
+
 ## 2026-12-22 — Freezing a run's container is safe; its watchdogs are not
 
 - `docker pause` in the middle of a step loses nothing: Claude Code sends the model

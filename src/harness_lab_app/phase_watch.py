@@ -235,6 +235,10 @@ class LivePhaseGrader:
         self._lock = threading.Lock()
         self._busy = False
         self._done: set[int] = {int(k) for k in self._load()}
+        # What this grader measured itself, for the final per-step pass
+        # (ADR-0123). Never read back from ``live_steps.json``: the agent's
+        # container can write there.
+        self._measured: dict[int, dict[str, Any]] = {}
         self._installed = False
         self._thread: threading.Thread | None = None
 
@@ -278,10 +282,17 @@ class LivePhaseGrader:
             result = {"error": repr(exc)[:300]}
         with self._lock:
             self._done.add(step)
+            if result is not None and "error" not in result:
+                self._measured[step] = result
             data = self._load()
             data[str(step)] = result if result is not None else {"unmeasured": True}
             _write_json(self.run_dir / LIVE_STEPS_FILE, {"steps": data})
             self._busy = False
+
+    def measured(self) -> dict[int, dict[str, Any]]:
+        """The grades measured so far, by step."""
+        with self._lock:
+            return dict(self._measured)
 
     def join(self, timeout: float) -> bool:
         """Wait for a grade in flight, so the final validation does not race it.

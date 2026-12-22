@@ -290,12 +290,13 @@ class ValidationService:
         is over. Same spec, executor and parser as :meth:`validate_steps`.
         ``install_deps`` runs the graders' setup once, before the first live
         grade — the final validation that normally installs them has not
-        happened yet. Returns ``{passed, total, progress}``, or None when the
-        step cannot be graded (no snapshot, or no command names the workspace).
+        happened yet. Returns ``{passed, total, inconclusive, progress}``, or
+        None when the step cannot be graded (no snapshot, or no command names
+        the workspace).
 
         Recorded nowhere but the return value: the caller keeps it in the run's
-        ``live_steps.json``. The authoritative per-step curve is still the one
-        :meth:`validate_steps` writes after the run.
+        ``live_steps.json`` and hands it to :meth:`validate_steps`, which writes
+        the per-step curve after the run and does not measure it again.
         """
         from harness_lab_app.step_reward import progress_of, snapshot_dirs
 
@@ -332,6 +333,7 @@ class ValidationService:
         return {
             "passed": sum(1 for c in conclusive if c.get("passed")),
             "total": len(conclusive),
+            "inconclusive": len(objective["checks"]) - len(conclusive),
             "progress": progress_of(objective),
         }
 
@@ -412,7 +414,9 @@ class ValidationService:
             )
         )
 
-    def validate_steps(self, run_id: str) -> dict[str, Any] | None:
+    def validate_steps(
+        self, run_id: str, live: dict[int, dict[str, Any]] | None = None
+    ) -> dict[str, Any] | None:
         """Grade every step's snapshot with the case's own checks (ADR-0076).
 
         The per-step reward: the same spec, the same executor and the same
@@ -429,11 +433,16 @@ class ValidationService:
         target repository's per-step diffs are listed but not regraded yet;
         the gap shows as an unmeasured step.
 
+        ``live`` is what :meth:`grade_step_live` measured during the run, by
+        step. The same checks on the same snapshot give the same grade, so a
+        step settled there is not graded twice (ADR-0123). One with a check that
+        settled nothing is: the machine was busy then and is free now.
+
         Stored on ``Validation.objective["per_step"]`` and returned; None when
         the run left no per-step record at all.
         """
         try:
-            return self._validate_steps(run_id)
+            return self._validate_steps(run_id, live or {})
         finally:
             self._clear_grading(run_id)
 
@@ -452,7 +461,9 @@ class ValidationService:
         with contextlib.suppress(OSError):
             (self._run_dir(run_id) / GRADING_STATE_FILE).unlink(missing_ok=True)
 
-    def _validate_steps(self, run_id: str) -> dict[str, Any] | None:
+    def _validate_steps(
+        self, run_id: str, live: dict[int, dict[str, Any]]
+    ) -> dict[str, Any] | None:
         from harness_lab_app.attribution_service import AttributionService
         from harness_lab_app.step_reward import (
             build_trajectory,
@@ -485,7 +496,6 @@ class ValidationService:
         costs = self._step_costs(run_id, steps_numbers)
         rows: list[dict[str, Any]] = []
         for step in steps_numbers:
-            self._note_grading(run_dir, step, steps_numbers[-1])
             step_meta = meta.get(step, {})
             row: dict[str, Any] = {
                 "step": step,
@@ -511,6 +521,7 @@ class ValidationService:
                 # runner has no docker, so the live verdict was skipped. The
                 # worker has the socket: rebuild the step's tree and grade it
                 # with the case's own command.
+                self._note_grading(run_dir, step, steps_numbers[-1])
                 swe = self._grade_step_tree(run_id, step, step_meta, spec)
                 if swe is not None and swe.get("f2p_total"):
                     row["passed"] = int(swe.get("f2p_passed") or 0)
@@ -536,6 +547,15 @@ class ValidationService:
                     row["source"] = "unmeasured"
                     rows.append(row)
                     continue
+                kept = live.get(step) or {}
+                if kept.get("total") and kept.get("inconclusive") == 0:
+                    row["passed"] = kept["passed"]
+                    row["total"] = kept["total"]
+                    row["progress"] = kept["progress"]
+                    row["source"] = "live_checks"
+                    rows.append(row)
+                    continue
+                self._note_grading(run_dir, step, steps_numbers[-1])
                 step_spec = {
                     **spec,
                     "commands": pointed,

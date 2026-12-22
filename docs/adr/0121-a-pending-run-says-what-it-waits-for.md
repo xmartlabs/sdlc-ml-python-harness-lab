@@ -42,7 +42,7 @@ the queued run, which only put it behind the same grading again.
   work on it is idle), because a Celery inspection waits its whole timeout.
 - The lane is still held during the grading. The steps are graded live and then
   again at the end; shortening that is a separate decision, because the second
-  pass is the authoritative one (ADR-0076).
+  pass is the authoritative one (ADR-0076). *(Decided in ADR-0123.)*
 
 ## Expected outcome
 
