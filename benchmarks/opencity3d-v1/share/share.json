@@ -1,0 +1,14 @@
+{
+  "title": {
+    "en": "{names} build the same 3D city",
+    "es": "{names} construyen la misma ciudad 3D"
+  },
+  "request": {
+    "en": "a game in Godot set in Montevideo’s Ciudad Vieja in 3D, generated from OpenStreetMap data. You can walk, drive, and there is traffic.",
+    "es": "un juego en Godot con la Ciudad Vieja de Montevideo en 3D, generada desde datos de OpenStreetMap. Se camina, se maneja y hay tránsito."
+  },
+  "credit": {
+    "en": "Map © OpenStreetMap contributors (ODbL)",
+    "es": "Mapa © colaboradores de OpenStreetMap (ODbL)"
+  }
+}

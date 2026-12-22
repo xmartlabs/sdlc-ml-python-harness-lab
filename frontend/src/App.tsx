@@ -15,6 +15,7 @@ import { Audit } from "./pages/Audit";
 import { Checkup } from "./pages/Checkup";
 import { Cases } from "./pages/Cases";
 import { Compare } from "./pages/Compare";
+import { ShareComparison } from "./pages/ShareComparison";
 import { Experiments } from "./pages/Experiments";
 import { Findings } from "./pages/Findings";
 import { Repositories } from "./pages/Repositories";
@@ -458,6 +459,7 @@ export default function App() {
           path="/advanced/runs/:runId"
         />
         <Route element={<Compare runs={runs} />} path="/advanced/compare" />
+        <Route element={<ShareComparison />} path="/advanced/compare/share" />
         <Route
           element={
             <Dashboard

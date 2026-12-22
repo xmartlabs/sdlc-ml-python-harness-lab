@@ -1,0 +1,10 @@
+{
+  "title": {
+    "en": "{names} build the same Tetris",
+    "es": "{names} construyen el mismo Tetris"
+  },
+  "request": {
+    "en": "a playable Tetris in Python.",
+    "es": "un Tetris jugable en Python."
+  }
+}

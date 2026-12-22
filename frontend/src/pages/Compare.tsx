@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
 import { CompareAuditPanel } from "../components/CompareAuditPanel";
@@ -9,6 +9,7 @@ import { HelpPanel } from "../components/HelpPanel";
 import { StateBadge } from "../components/StateBadge";
 import { IconAlert } from "../components/icons";
 import { defineMessages, pickMessages, useMessages } from "../i18n";
+import { sharePath } from "../share/sharePath";
 import type { RunRecord, ScoreRecord, ValidationRecord } from "../types";
 
 type CompareProps = {
@@ -160,6 +161,8 @@ const MESSAGES = defineMessages({
     noRunsDescription: "Create at least one run from the Runs page to start comparing outcomes.",
     remove: "Remove",
     addRun: "+ Add run",
+    share: "Share",
+    shareWait: "Needs 2 to 4 different runs, all finished",
     metricHeader: "Metric",
     scoreRegistryNote:
       "Rows below the divider come from the score registry. Their “best” cell follows each metric's declared direction, not the sign — a lower cost wins, a lower pass rate does not. A judgement is a model's opinion and is marked as one; it should not be read beside a fact as the same kind of claim.",
@@ -234,6 +237,8 @@ const MESSAGES = defineMessages({
     noRunsDescription: "Creá al menos una corrida desde la página de Corridas para empezar a comparar resultados.",
     remove: "Quitar",
     addRun: "+ Agregar corrida",
+    share: "Compartir",
+    shareWait: "Necesita de 2 a 4 corridas distintas y terminadas",
     metricHeader: "Métrica",
     scoreRegistryNote:
       "Las filas debajo del separador vienen del registro de puntajes. Su celda “mejor” sigue la dirección declarada de cada métrica, no el signo — un costo más bajo gana, una tasa de éxito más baja no. Un juicio es la opinión de un modelo y está marcado como tal; no debería leerse junto a un hecho como el mismo tipo de afirmación.",
@@ -405,12 +410,16 @@ export function Compare({ runs }: CompareProps) {
   }, []);
   const [validations, setValidations] = useState<Record<string, ValidationRecord | null>>({});
 
-  // Default to the two most recent runs once the list arrives.
+  // The runs the address asks for, or the two most recent, once the list
+  // arrives. The app starts on a placeholder run, so a selection that names no
+  // run in the list is not a selection.
+  const [params] = useSearchParams();
   useEffect(() => {
-    if (selectedIds.length === 0 && runs.length > 0) {
-      setSelectedIds(runs.slice(0, Math.min(2, runs.length)).map((r) => r.run_id));
-    }
-  }, [runs, selectedIds.length]);
+    const known = (id: string) => runs.some((run) => run.run_id === id);
+    if (runs.length === 0 || selectedIds.some(known)) return;
+    const asked = [...new Set(params.getAll("run_id"))].filter(known).slice(0, 4);
+    setSelectedIds(asked.length >= 2 ? asked : runs.slice(0, 2).map((run) => run.run_id));
+  }, [runs, selectedIds, params]);
 
   // Fetch validation for any selected run we have not loaded yet.
   useEffect(() => {
@@ -575,6 +584,15 @@ export function Compare({ runs }: CompareProps) {
                 {m.addRun}
               </button>
             ) : null}
+            {allFinished && columns.length >= 2 && new Set(selectedIds).size === selectedIds.length ? (
+              <Link className="button-link" to={sharePath(selectedIds)}>
+                {m.share}
+              </Link>
+            ) : (
+              <button disabled title={m.shareWait} type="button">
+                {m.share}
+              </button>
+            )}
           </div>
 
           <div className="table-scroll">

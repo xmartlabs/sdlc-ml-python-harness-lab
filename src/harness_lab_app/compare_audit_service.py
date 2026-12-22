@@ -147,7 +147,7 @@ def _score_values(session: Session, run_id: str) -> dict[str, Any]:
     return values
 
 
-def _config_facts(config: Any) -> dict[str, Any]:
+def config_facts(config: Any) -> dict[str, Any]:
     facts: dict[str, Any] = {}
     for field in _CONFIG_FIELDS:
         value = getattr(config, field, None)
@@ -156,7 +156,7 @@ def _config_facts(config: Any) -> dict[str, Any]:
     return facts
 
 
-def _split_constant(configs: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+def split_constant(configs: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
     """Which configuration fields are identical across the selection, and which vary."""
     held: dict[str, Any] = {}
     differed: list[str] = []
@@ -268,7 +268,7 @@ def build_evidence(session: Session, run_ids: Sequence[str]) -> dict[str, Any]:
                 ],
                 "governance_source": harness.get("governance_source", ""),
             }
-        facts = _config_facts(config)
+        facts = config_facts(config)
         configs.append(facts)
         rows.append(
             {
@@ -289,7 +289,7 @@ def build_evidence(session: Session, run_ids: Sequence[str]) -> dict[str, Any]:
             }
         )
 
-    held_constant, differed = _split_constant(configs)
+    held_constant, differed = split_constant(configs)
     return {
         "comparison_key": comparison_key(ordered),
         "selection": "ad-hoc: these runs were picked by hand, not generated as an "

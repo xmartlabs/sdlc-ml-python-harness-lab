@@ -1,3 +1,4 @@
+import type { ShareFacts } from "./share/shareReport.mjs";
 import type {
   ActivityReport,
   Checkup,
@@ -426,6 +427,9 @@ export const api = {
   // client never has to know how the server keys the selection.
   getCompareAudit: (runIds: string[]) =>
     request<CompareAuditRecord>(`/api/compare/audit?${compareQuery(runIds)}`),
+  // The numbers of a comparison, ready to be told outside the lab (ADR-0124).
+  getShareFacts: (runIds: string[]) =>
+    request<ShareFacts>(`/api/compare/share?${compareQuery(runIds)}`),
   runCompareAudit: (runIds: string[], auditorModel?: string) => {
     const params = new URLSearchParams();
     for (const runId of runIds) params.append("run_id", runId);

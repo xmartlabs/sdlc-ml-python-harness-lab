@@ -1,0 +1,10 @@
+{
+  "title": {
+    "en": "{names} build the same 3D racing game",
+    "es": "{names} construyen el mismo juego de carreras 3D"
+  },
+  "request": {
+    "en": "a 3D racing game in Godot, with a car with real physics, timed laps and rivals that drive any track.",
+    "es": "un juego de carreras 3D en Godot, con un auto con física real, vueltas cronometradas y rivales que manejan en cualquier pista."
+  }
+}

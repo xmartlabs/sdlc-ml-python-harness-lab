@@ -76,6 +76,8 @@ from harness_lab_app.run_service import RunService, continuation_source_dir
 from harness_lab_app.runner_adapter import BenchRunAdapter
 from harness_lab_app.sandbox_service import VALID_KINDS, SandboxService
 from harness_lab_app.schemas import RunConfigCreate
+from harness_lab_app.share_capture import ShareCaptureError, install_share_page
+from harness_lab_app.share_report import share_route
 from harness_lab_app.shared_tree import (
     LEASE_SECONDS,
     PAUSED_LEASE_SECONDS,
@@ -2923,6 +2925,8 @@ class SandboxProfile(NamedTuple):
     image: str = ""
     play_command: str = ""
     play_web: str = ""
+    # The case's film route (ADR-0124): a file of the lab's, not of the run's.
+    share_route: str = ""
 
 
 def _sandbox_profile(run_id: str) -> SandboxProfile:
@@ -2940,7 +2944,10 @@ def _sandbox_profile(run_id: str) -> SandboxProfile:
         except ValueError:
             return SandboxProfile()
         return SandboxProfile(
-            sandbox_image_for(case), play_command_for(case), play_web_for(case)
+            sandbox_image_for(case),
+            play_command_for(case),
+            play_web_for(case),
+            str(share_route(config.case_id) or ""),
         )
 
 
@@ -2955,13 +2962,13 @@ def _launch_sandbox(
     Returns (container_name, host_port, url). The bind mount uses the HOST path
     (docker-out-of-docker), and the port is docker-assigned then read back.
 
-    ``profile`` is the case's ``(sandbox_image, play_command, play_web)`` as
+    ``profile`` is the case's ``(sandbox_image, play_command, play_web, share_route)`` as
     :func:`_sandbox_profile` resolved it; empty strings mean the shared image
     and no game. Passed in rather than read here, so this stays a Docker-only
     function that needs no database (ADR-0078).
     """
     settings = get_settings()
-    image, play_command, play_web = SandboxProfile(*profile)
+    image, play_command, play_web, route = SandboxProfile(*profile)
     image = image or settings.sandbox_image
     if kind == "play" and not play_command:
         raise RuntimeError(
@@ -2984,6 +2991,11 @@ def _launch_sandbox(
     # is read by a page in a browser, so there a link stays a link, and the
     # server refuses one that leaves the workspace (ADR-0117).
     shutil.copytree(workspace, sandbox_dir, symlinks=kind == "web")
+    if kind == "web" and route:
+        # Beside the game, never instead of it: a game that cannot be filmed can
+        # still be played.
+        with contextlib.suppress(OSError, ShareCaptureError):
+            install_share_page(sandbox_dir, play_web, Path(route))
     host_sandbox = os.path.join(
         host_repo_root, "data", "runs", run_id, f"sandbox-{kind}"
     )

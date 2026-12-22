@@ -16,7 +16,7 @@ COPY game-runtime /build/game-runtime
 COPY capture-runtime/server.mjs capture-runtime/server.test.mjs /build/capture-runtime/
 COPY benchmarks/racing-play-v1/starter/condition.mjs /build/benchmarks/racing-play-v1/starter/condition.mjs
 COPY benchmarks/racing-recordings-v1/checkpoints.json.gz /build/benchmarks/racing-recordings-v1/checkpoints.json.gz
-RUN npm run typecheck && npm run test:racing && npm run test:healthtech && npm run test:game-runtime && npm run test:capture && npm run test:local && npm run test:cases && npm run build
+RUN npm run typecheck && npm run test:racing && npm run test:healthtech && npm run test:game-runtime && npm run test:capture && npm run test:local && npm run test:cases && npm run test:share && npm run build
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 # Copy the executable and only its non-libc shared libraries from the pinned stage.

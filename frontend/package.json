@@ -15,9 +15,12 @@
     "test:capture": "node --test ../capture-runtime/server.test.mjs",
     "test:local": "node --test src/local/pullPolling.test.mjs",
     "test:cases": "node --test src/caseGroups.test.mjs src/caseLanguages.test.mjs",
+    "test:share": "node --test src/share/shareReport.test.mjs",
     "build:game": "vite build --config vite.game.config.ts"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
+    "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

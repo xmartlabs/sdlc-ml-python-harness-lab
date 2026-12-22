@@ -41,6 +41,20 @@ one image on purpose: an agent that cannot launch the engine cannot test its own
 work, and a grader in another image would judge the code against a toolchain the
 agent never saw.
 
+### How the case is told outside the lab
+
+`benchmarks/<case>/share/` is optional and is not part of the case's version
+([ADR-0124](adr/0124-a-comparison-is-shared-from-the-browser-that-shows-it.md)):
+
+- `share.json`: `title` (with `{names}` where the models go), `request` (what was asked,
+  as it reads after "the same request:") and `credit` (what a licence asks for). Each has
+  `en` and `es`; a text missing in one language is not used.
+- `route.js`, for a case with `play_web`: `harnessLabShare(async (film) => { … })`. Drive
+  the game through the API the prompt asks for, then call `await film.still({en, es})`
+  for a picture and `await film.frame()` for each frame of the video, at 30 per second.
+  Set `film.frames` for the progress bar. `benchmarks/opencity-web-v1/share/route.js`
+  is the example.
+
 ## The images
 
 ```bash
