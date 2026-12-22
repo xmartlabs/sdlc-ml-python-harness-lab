@@ -12,6 +12,7 @@ from sqlmodel.pool import StaticPool
 
 from harness_lab_app import validation_service as vs_module
 from harness_lab_app.models import Case, CaseStatus, CaseType
+from harness_lab_app.run_progress import GRADING_STATE_FILE, read_grading_state
 from harness_lab_app.run_service import RunService
 from harness_lab_app.schemas import RunConfigCreate, RunCreate
 from harness_lab_app.validation_service import ValidationService
@@ -353,6 +354,61 @@ def test_validate_steps_grades_every_snapshot_and_finds_the_resolving_step(
         stored = ValidationService(session).get_validation("run-steps")
         assert stored is not None
         assert stored.objective["per_step"]["steps_to_resolve"] == 2
+
+
+def test_a_step_graded_live_is_not_graded_again(patched_settings):
+    """opencity-web-v1-K-005: 14 more minutes for the same five grades."""
+    engine = make_engine()
+    with Session(engine) as session:
+        run_dir = patched_settings / "run-steps"
+        seed_case_and_run(session, "run-steps", run_dir)
+        _seed_steps(run_dir, steps=4)
+        executor = SnapshotAwareExecutor(passing={"step-2.snapshot", "step-3.snapshot"})
+        service = ValidationService(session, executor=executor)
+        # As the live grader hands them on. Step 3's check settled nothing (a
+        # timeout on a busy machine) and step 4 ended with the run, ungraded.
+        live = {step: service.grade_step_live("run-steps", step) for step in (1, 2)}
+        assert live[2] == {"passed": 1, "total": 1, "inconclusive": 0, "progress": 1.0}
+        live[3] = {"passed": 0, "total": 0, "inconclusive": 1, "progress": None}
+        executor.calls.clear()
+
+        trajectory = service.validate_steps("run-steps", live)
+
+        assert trajectory is not None
+        graded_now = [call[-1] for call in executor.calls]
+        assert len(graded_now) == 2
+        assert "step-3.snapshot" in graded_now[0]
+        assert "step-4.snapshot" in graded_now[1]
+        assert [s["progress"] for s in trajectory["steps"]] == [0.0, 1.0, 1.0, 0.0]
+        assert trajectory["sources"] == ["live_checks", "snapshot_checks"]
+        # The same curve a full pass draws.
+        full = service.validate_steps("run-steps")
+        assert full is not None
+        assert full["steps"] == trajectory["steps"]
+        assert full["steps_to_resolve"] == trajectory["steps_to_resolve"] == 2
+
+
+def test_validate_steps_says_which_step_it_grades_and_clears_it(patched_settings):
+    engine = make_engine()
+    seen: list[dict[str, int]] = []
+    run_dir = patched_settings / "run-steps"
+
+    class WatchingExecutor(SnapshotAwareExecutor):
+        def start(self, run_id: str, command: list[str], **kwargs) -> FakeHandle:
+            state = read_grading_state(run_dir)
+            if state not in seen:
+                seen.append(state)
+            return super().start(run_id, command, **kwargs)
+
+    with Session(engine) as session:
+        seed_case_and_run(session, "run-steps", run_dir)
+        _seed_steps(run_dir, 2)
+        ValidationService(session, executor=WatchingExecutor(set())).validate_steps(
+            "run-steps"
+        )
+
+    assert seen == [{"step": 1, "total": 2}, {"step": 2, "total": 2}]
+    assert not (run_dir / GRADING_STATE_FILE).exists()
 
 
 def test_validate_steps_is_none_for_a_run_without_step_records(patched_settings):

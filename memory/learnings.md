@@ -23,6 +23,38 @@ or when a fix you expected to work does not hold):
 - **Context:** <model, dataset, environment, version>
 -->
 
+## 2026-12-22 — The live step grades were already the final ones
+
+- On all 176 steps of 87 runs that had both, the grade taken while the agent worked
+  equals the one taken after it stopped. The second pass cost OpenCity runs 10 to 14
+  minutes of their queue (ADR-0123).
+
+## 2026-12-22 — Freezing a run's container is safe; its watchdogs are not
+
+- `docker pause` in the middle of a step loses nothing: Claude Code sends the model
+  request in flight again on its own, even after its network changed (ADR-0122).
+  What cuts the run is around it: the silence limit, the total budget and the
+  shared-tree lease. All three compare wall clocks.
+- In Docker Desktop's VM the monotonic clock stops while the Mac sleeps and keeps
+  going while a container is frozen. Wall time minus monotonic time is the sleep.
+- In `_stream_run` tests, pass `harness="claude"` and a tool line. Without them the
+  silence is charged to the model, its limit is off, and a "not cut" test proves
+  nothing.
+- Long OpenCity runs were not hung. In K-002, K-003 and K-005 between 54% and 71% of
+  the agent's time was its own browser tests, drawn without a GPU, mostly in step 5.
+
+## 2026-12-22 — A finished run still holds its lane while it is graded
+
+- A run's state changes when its agent stops, but its Celery task goes on with
+  the checks, the score and the per-step reward. `opencity-web-v1-K-003` held
+  the `runs` lane for 23 minutes after it read as finished, and the next run
+  looked stuck. Before calling a pending run stuck, ask Celery what is active
+  (`inspect().active()`), not the `run` table. The UI now says it (ADR-0121).
+- The shared-tree lease is not proof of who holds a lane: it lapses when the
+  Mac sleeps, and nothing took it again until ADR-0122.
+- Closing the lid sleeps the Mac even under `caffeinate`. It cut
+  `opencity-web-v1-K-001` at step 4 of 5 ("Shared-tree lease lost").
+
 ## 2026-12-22 — A judge takes evidence that was cut for evidence that is missing
 
 - The rubric judge read only the first 8,000 characters of the check results. A case

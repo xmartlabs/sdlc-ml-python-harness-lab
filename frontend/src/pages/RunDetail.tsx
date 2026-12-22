@@ -12,10 +12,12 @@ import { StepRewardPanel } from "../components/StepRewardPanel";
 import { LogViewer } from "../components/LogViewer";
 import { Markdown } from "../components/Markdown";
 import { PlayGuide } from "../components/PlayGuide";
+import { RunPauseButtons, RunPausedNotice } from "../components/RunPause";
 import { RunProgressPanel } from "../components/RunProgressPanel";
 import { RunPromptView } from "../components/RunPromptView";
 import { SandboxPanel } from "../components/SandboxPanel";
 import { StateBadge } from "../components/StateBadge";
+import { RunWaitNotice } from "../components/WaitReason";
 import { formatDuration, formatRunDate } from "../dates";
 import { harnessLabel } from "../harnesses";
 import { armLabel, HarnessModelChooser } from "../components/guide/HarnessModelChooser";
@@ -46,6 +48,7 @@ type RunDetailProps = {
   // Every loaded run, used only to list this one's continuations.
   runs?: RunRecord[];
   onCancelRun: (runId: string) => Promise<RunRecord>;
+  onReloadRun: (runId: string) => Promise<void>;
   onRetryRun: (runId: string, mode?: RetryMode) => Promise<RunRecord>;
   onScoreRun: (runId: string, score: number, interventions: number, notes: string) => Promise<RunRecord>;
   onContinueRun?: (
@@ -841,6 +844,7 @@ export function RunDetail({
   run,
   runs = [],
   onCancelRun,
+  onReloadRun,
   onRetryRun,
   onScoreRun,
   onContinueRun
@@ -1465,7 +1469,7 @@ export function RunDetail({
       <div className="run-detail-header">
         <p className="eyebrow">{m.header.eyebrow}</p>
         <h2>{run.run_id}</h2>
-        <StateBadge state={run.state} />
+        <StateBadge pausedAt={run.paused_at} state={run.state} />
         {run.parent_run_id || children.length > 0 ? (
           <p className="muted run-lineage">
             {run.parent_run_id
@@ -1495,21 +1499,31 @@ export function RunDetail({
           </p>
         ) : null}
         <div className="run-actions">
+          <RunPauseButtons
+            onChange={() => {
+              onReloadRun(run.run_id).catch((error: Error) => setActionError(error.message));
+            }}
+            onError={setActionError}
+            run={run}
+          />
           <button disabled={!canCancel || actionPending} onClick={handleCancel} type="button">
             {m.header.cancel}
           </button>
-          <button
-            disabled={!canRetry || actionPending || continueStep === null}
-            onClick={() => handleRetry("continue")}
-            title={
-              continueStep !== null
-                ? m.header.continueFromHint(continueStep - 1)
-                : (retryOptions?.continue_reason ?? undefined)
-            }
-            type="button"
-          >
-            {continueStep !== null ? m.header.continueFrom(continueStep) : m.header.cannotContinue}
-          </button>
+          {/* A running run has its own Continue, the one that undoes a pause. */}
+          {run.state === "running" ? null : (
+            <button
+              disabled={!canRetry || actionPending || continueStep === null}
+              onClick={() => handleRetry("continue")}
+              title={
+                continueStep !== null
+                  ? m.header.continueFromHint(continueStep - 1)
+                  : (retryOptions?.continue_reason ?? undefined)
+              }
+              type="button"
+            >
+              {continueStep !== null ? m.header.continueFrom(continueStep) : m.header.cannotContinue}
+            </button>
+          )}
           <button
             disabled={!canRetry || actionPending}
             onClick={() => handleRetry("scratch")}
@@ -1550,6 +1564,8 @@ export function RunDetail({
           <Link to="/system/guide?doc=read-results">{m.howToRead}</Link>
         </p>
       </div>
+      {run.state === "pending" ? <RunWaitNotice runId={run.run_id} /> : null}
+      {run.state === "running" && run.paused_at ? <RunPausedNotice pausedAt={run.paused_at} /> : null}
       <div className="run-tabs">
         {/* Play only when the case ships a game (ADR-0078, ADR-0117); Replay
             only when the run has a graded racing episode (ADR-0103). */}
@@ -1636,7 +1652,7 @@ export function RunDetail({
         <div>
           <span>{m.summary.execution}</span>
           <strong>
-            {formatDuration(run.started_at, run.ended_at) ||
+            {formatDuration(run.started_at, run.ended_at, run.paused_seconds) ||
               (run.started_at ? m.summary.running : "—")}
           </strong>
         </div>

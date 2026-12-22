@@ -756,6 +756,14 @@ class RunHandle(Protocol):
         """Request termination of the running command."""
         ...
 
+    def pause(self) -> None:
+        """Freeze the command where it is (ADR-0122); raises if it cannot."""
+        ...
+
+    def unpause(self) -> None:
+        """Let a frozen command go on."""
+        ...
+
     def wait(self) -> int:
         """Block until the run finishes and return its exit code."""
         ...
@@ -809,6 +817,13 @@ class _SubprocessHandle:
 
     def stop(self) -> None:
         self.process.terminate()
+
+    def pause(self) -> None:
+        # Stopping the runner alone would leave the agent it started running.
+        raise RuntimeError("pausing needs the docker backend")
+
+    def unpause(self) -> None:
+        raise RuntimeError("pausing needs the docker backend")
 
     def wait(self) -> int:
         for thread in self._threads:
@@ -923,6 +938,12 @@ class _DockerHandle:
     def stop(self) -> None:
         self._stopped = True
         self.container.stop(timeout=10)
+
+    def pause(self) -> None:
+        self.container.pause()
+
+    def unpause(self) -> None:
+        self.container.unpause()
 
     def wait(self) -> int:
         try:

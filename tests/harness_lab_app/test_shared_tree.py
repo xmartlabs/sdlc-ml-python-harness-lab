@@ -24,6 +24,8 @@ class MemoryLeases:
         self.readers: set[str] = set()
         self.waiting: str | None = None
         self.calls: list[tuple[str, str, bool]] = []
+        self.writes = self.grants = 0
+        self.granted: dict[str, int] = {}
 
     def _wait_in_line(self, run_id: str) -> str | None:
         if self.waiting is None or self.waiting == run_id:
@@ -47,17 +49,40 @@ class MemoryLeases:
                 return sorted(self.readers)[0]
             self.writer = run_id
             self.waiting = None
+            self.writes += 1
+            self.grants += 1
+            self.granted[run_id] = self.grants
             return None
         if self.waiting and self.waiting != run_id and run_id not in self.readers:
             return self.waiting
+        if run_id not in self.readers:
+            self.grants += 1
+            self.granted[run_id] = self.writes
         self.readers.add(run_id)
         return None
 
-    def refresh(self, run_id: str, exclusive: bool) -> bool:
+    def refresh(self, run_id: str, exclusive: bool, seconds: int = 0) -> bool:
         return self.writer == run_id if exclusive else run_id in self.readers
+
+    def lapse(self) -> None:
+        """What the host's sleep does: every lease expires, nobody released."""
+        self.writer = None
+        self.readers.clear()
+
+    def reclaim(self, run_id: str, exclusive: bool) -> bool:
+        if run_id not in self.granted or self.writer not in (None, run_id):
+            return False
+        if self.granted[run_id] != (self.grants if exclusive else self.writes):
+            return False
+        if exclusive:
+            self.writer = run_id
+        else:
+            self.readers.add(run_id)
+        return True
 
     def release(self, run_id: str, exclusive: bool) -> None:
         self.calls.append(("release", run_id, exclusive))
+        self.granted.pop(run_id, None)
         if exclusive:
             if self.writer == run_id:
                 self.writer = None
@@ -117,7 +142,13 @@ def _stores() -> list[Any]:
             from harness_lab_app.shared_tree import RedisTreeLeases
 
             prefix = f"harness-lab:test-shared-tree:{uuid.uuid4().hex}"
-            return RedisTreeLeases(redis.Redis.from_url(url), prefix=prefix)
+            client = redis.Redis.from_url(url)
+
+            class Store(RedisTreeLeases):
+                def lapse(self) -> None:
+                    client.delete(f"{prefix}:writer", f"{prefix}:readers")
+
+            return Store(client, prefix=prefix)
 
         stores.append(pytest.param(redis_store, id="redis"))
     return stores
@@ -185,6 +216,53 @@ def test_a_writer_that_holds_the_tree_gets_it_again(make_store):
     assert leases.try_acquire("ablation-a", exclusive=True) is None
     assert leases.try_acquire("ablation-b", exclusive=True) == "ablation-a"
     assert leases.try_acquire("ablation-a", exclusive=True) is None
+
+
+@pytest.mark.parametrize("make_store", _stores())
+@pytest.mark.parametrize("exclusive", [True, False])
+def test_a_lease_that_lapsed_in_a_sleep_is_taken_back(make_store, exclusive):
+    """The laptop slept: the lease expired and nobody else used the tree."""
+    leases = make_store()
+    assert leases.try_acquire("run", exclusive=exclusive) is None
+    leases.lapse()
+    assert leases.refresh("run", exclusive=exclusive) is False
+    assert leases.reclaim("run", exclusive=exclusive) is True
+    assert leases.refresh("run", exclusive=exclusive) is True
+
+
+@pytest.mark.parametrize("make_store", _stores())
+def test_a_lapsed_lease_is_not_taken_back_once_the_tree_may_have_changed(make_store):
+    leases = make_store()
+    # An ablation ran under a model run: the catalog it was reading changed.
+    leases.try_acquire("model", exclusive=False)
+    leases.lapse()
+    assert leases.try_acquire("ablation", exclusive=True) is None
+    assert leases.reclaim("model", exclusive=False) is False
+    leases.release("ablation", exclusive=True)
+    assert leases.reclaim("model", exclusive=False) is False
+    # A plain run under an ablation restores the full catalog as it starts.
+    assert leases.try_acquire("ablation-2", exclusive=True) is None
+    leases.lapse()
+    assert leases.try_acquire("model-2", exclusive=False) is None
+    leases.release("model-2", exclusive=False)
+    assert leases.reclaim("ablation-2", exclusive=True) is False
+
+
+@pytest.mark.parametrize("make_store", _stores())
+def test_another_model_run_does_not_cost_a_model_run_its_lease(make_store):
+    leases = make_store()
+    leases.try_acquire("model-1", exclusive=False)
+    leases.lapse()
+    assert leases.try_acquire("model-2", exclusive=False) is None
+    assert leases.reclaim("model-1", exclusive=False) is True
+
+
+@pytest.mark.parametrize("make_store", _stores())
+def test_a_released_lease_cannot_be_taken_back(make_store):
+    leases = make_store()
+    leases.try_acquire("run", exclusive=True)
+    leases.release("run", exclusive=True)
+    assert leases.reclaim("run", exclusive=True) is False
 
 
 def test_the_redis_client_never_blocks_forever(monkeypatch):

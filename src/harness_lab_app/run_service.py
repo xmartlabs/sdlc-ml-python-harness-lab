@@ -34,6 +34,7 @@ from harness_lab_app.models import (
     Validation,
     utc_now,
 )
+from harness_lab_app.run_pause import PAUSES_FILE
 from harness_lab_app.runner_adapter import BenchRunAdapter
 from harness_lab_app.schemas import RunBatchCreate, RunConfigCreate, RunCreate
 from harness_lab_app.target_service import (
@@ -71,6 +72,10 @@ class RunBatchTooLargeError(ValueError):
 
 class RunContinueError(ValueError):
     """Raised when a run cannot be continued (not terminal, or no workspace)."""
+
+
+class RunPauseError(ValueError):
+    """Raised when a run cannot be paused or continued in the state it is in."""
 
 
 class RunRetryError(ValueError):
@@ -1659,6 +1664,7 @@ class RunService:
         run.exit_code = exit_code
         run.failure_reason = failure_reason
         run.ended_at = utc_now()
+        run.pause_requested, run.paused_at = False, None
         run.state = (
             RunState.awaiting_manual_score if exit_code == 0 else RunState.failed
         )
@@ -1709,6 +1715,7 @@ class RunService:
         run.ended_at = utc_now()
         run.state = RunState.cancelled
         run.cancel_requested = False
+        run.pause_requested, run.paused_at = False, None
         self.session.add(run)
         self.session.add(RunEvent(run_id=run_id, level="info", message="Run cancelled"))
         self.session.commit()
@@ -1768,6 +1775,38 @@ class RunService:
             self.session.add(
                 RunEvent(run_id=run_id, level="info", message="Run cancelled")
             )
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def pause_run(self, run_id: str) -> Run:
+        """Ask the worker to freeze a running run where it is (ADR-0122).
+
+        Only a request: ``paused_at`` is set by the worker once the container is
+        frozen, a second or so later.
+        """
+        run = self.get_run(run_id)
+        if run.state != RunState.running or run.cancel_requested:
+            state = "being cancelled" if run.cancel_requested else run.state.value
+            raise RunPauseError(
+                f"Run '{run_id}' is {state}; only a running run pauses."
+            )
+        if run.pause_requested:
+            return run
+        run.pause_requested = True
+        self.session.add(run)
+        self.session.add(RunEvent(run_id=run_id, message="Pause requested"))
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def unpause_run(self, run_id: str) -> Run:
+        """Let a paused run go on from where it was frozen."""
+        run = self.get_run(run_id)
+        if run.state != RunState.running or not run.pause_requested:
+            raise RunPauseError(f"Run '{run_id}' is not paused.")
+        run.pause_requested = False
+        self.session.add(run)
         self.session.commit()
         self.session.refresh(run)
         return run
@@ -1878,6 +1917,10 @@ class RunService:
         run.started_at = None
         run.ended_at = None
         run.cancel_requested = False
+        run.pause_requested, run.paused_at, run.paused_seconds = False, None, 0
+        # The attempt's pauses were timed on a clock this one does not share.
+        with contextlib.suppress(OSError):
+            (run_dir / PAUSES_FILE).unlink()
         run.score = None
         run.lane = None
         self.session.add(run)

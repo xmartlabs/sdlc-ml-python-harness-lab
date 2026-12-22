@@ -68,14 +68,19 @@ export function formatRelative(iso: string | null | undefined, now: number = Dat
 // end is missing (a run that never started, or is still running).
 export function formatDuration(
   startIso: string | null | undefined,
-  endIso: string | null | undefined
+  endIso: string | null | undefined,
+  // Time inside the window that does not count, e.g. a run's pauses.
+  excludedSeconds = 0
 ): string {
   const start = parseApiDate(startIso);
   const end = parseApiDate(endIso);
   if (!start || !end) {
     return "";
   }
-  const seconds = Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
+  const seconds = Math.max(
+    0,
+    Math.round((end.getTime() - start.getTime()) / 1000 - excludedSeconds)
+  );
   if (seconds < 60) {
     return `${seconds}s`;
   }

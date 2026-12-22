@@ -294,6 +294,14 @@ class Run(SQLModel, table=True):
     # Seconds a person added to a slow phase with "Keep waiting". The phase
     # watchdog reads it on every tick; a run nobody looked at keeps 0.
     extra_wait_seconds: int = 0
+    # Pause and continue (ADR-0122). ``state`` stays ``running``: the worker
+    # still holds the run. ``pause_requested`` is what a person asked for and
+    # ``paused_at`` is set by the worker once the container is really frozen.
+    # ``paused_seconds`` is the time that was not the run's: finished pauses,
+    # plus the host's sleep under a run nobody paused.
+    pause_requested: bool = False
+    paused_at: datetime | None = None
+    paused_seconds: int = 0
     score: int | None = None
     interventions: int | None = None
     notes: str = ""

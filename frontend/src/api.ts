@@ -112,6 +112,7 @@ import type {
   RetryMode,
   RetryOptions,
   RunProgress,
+  RunWait,
   RunRecord,
   SandboxRecord,
   StagedSkillFileRecord,
@@ -872,6 +873,13 @@ export const api = {
     request<RunEventRecord[]>(`/api/runs/${runId}/logs?ascending=true`),
   cancelRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${runId}/cancel`, { method: "POST" }),
+  // Freezes the run's container; `unpause` lets it go on (ADR-0122).
+  pauseRun: (runId: string) =>
+    request<RunRecord>(`/api/runs/${runId}/pause`, { method: "POST" }),
+  unpauseRun: (runId: string) =>
+    request<RunRecord>(`/api/runs/${runId}/unpause`, { method: "POST" }),
+  getRunWaiting: (runId: string) =>
+    request<{ waiting: RunWait | null }>(`/api/runs/${runId}/waiting`),
   getRunProgress: (runId: string) => request<RunProgress>(`/api/runs/${runId}/progress`),
   keepWaiting: (runId: string) =>
     request<{ run_id: string; extra_wait_seconds: number }>(

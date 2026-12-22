@@ -29,11 +29,16 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from harness_lab_app.run_pause import read_pauses, stopped_seconds
+
 if TYPE_CHECKING:
     from pathlib import Path
 
 LIVE_STEPS_FILE = "live_steps.json"
 SLOW_STATE_FILE = "slow_phase.json"
+# Which step the worker is grading once the agent has stopped. Exists only while
+# ``ValidationService.validate_steps`` runs.
+GRADING_STATE_FILE = "grading_state.json"
 
 _PHASE_RE = re.compile(r"^## Phase (\d+) of (\d+)\s*[—-]\s*(.+?)\s*$", re.MULTILINE)
 # A step exists once the harness writes either of its streams: the event
@@ -270,13 +275,19 @@ def fill_final_grades(progress: dict[str, Any], objective: dict[str, Any]) -> No
             step["grade"] = final[step["step"]]
 
 
-def _waiting_on(waiting_on: dict[str, Any] | None, now: float) -> dict[str, Any] | None:
+def _waiting_on(
+    waiting_on: dict[str, Any] | None, now: float, pauses: list[dict[str, Any]]
+) -> dict[str, Any] | None:
     """The command the running phase is blocked on, with how long it has run."""
     if not waiting_on:
         return None
     waiting = dict(waiting_on)
     since = waiting.pop("since", None)
-    waiting["seconds"] = round(now - since, 1) if since is not None else None
+    waiting["seconds"] = (
+        round(now - since - stopped_seconds(pauses, since, now), 1)
+        if since is not None
+        else None
+    )
     return waiting
 
 
@@ -309,6 +320,8 @@ def read_progress(
     """
     now = now if now is not None else datetime.now(UTC).timestamp()
     steps_dir = run_dir / "steps"
+    # Time the run was paused, or its host slept, is not the phase's (ADR-0122).
+    pauses = read_pauses(run_dir)
     live = _read_json(run_dir / LIVE_STEPS_FILE)
     raw_grades = live.get("steps")
     grades: dict[str, Any] = raw_grades if isinstance(raw_grades, dict) else {}
@@ -335,7 +348,7 @@ def read_progress(
         if meta.get("seconds") is not None:
             seconds = float(meta["seconds"])
         elif started is not None:
-            seconds = max(0.0, now - started)
+            seconds = max(0.0, now - started - stopped_seconds(pauses, started, now))
         else:
             seconds = None
         if activity.get("cost_usd") is not None:
@@ -376,8 +389,21 @@ def read_progress(
         ),
         "cost_usd": round(total_cost, 4) if any_cost else None,
         "cost_complete": cost_known,
-        "quiet_seconds": round(now - last_event, 1) if last_event else None,
+        "quiet_seconds": (
+            round(now - last_event - stopped_seconds(pauses, last_event, now), 1)
+            if last_event
+            else None
+        ),
         "last_action": current["last_action"] if current else None,
-        "waiting_on": _waiting_on(current_waiting, now),
+        "waiting_on": _waiting_on(current_waiting, now, pauses),
         "slow": slow or None,
     }
+
+
+def read_grading_state(run_dir: Path) -> dict[str, int]:
+    """``{step, total}`` of the step being graded, or empty when none is."""
+    state = _read_json(run_dir / GRADING_STATE_FILE)
+    step, total = state.get("step"), state.get("total")
+    if isinstance(step, int) and isinstance(total, int):
+        return {"step": step, "total": total}
+    return {}

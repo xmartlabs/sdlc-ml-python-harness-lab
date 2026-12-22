@@ -24,6 +24,7 @@ const MESSAGES = defineMessages({
 type RunDetailRouteProps = {
   runs: RunRecord[];
   onCancelRun: (runId: string) => Promise<RunRecord>;
+  onReloadRun: (runId: string) => Promise<void>;
   onRetryRun: (runId: string, mode?: RetryMode) => Promise<RunRecord>;
   onScoreRun: (runId: string, score: number, interventions: number, notes: string) => Promise<RunRecord>;
   onContinueRun: (runId: string, prompt: string, maxSteps?: number) => Promise<RunRecord>;
@@ -32,6 +33,7 @@ type RunDetailRouteProps = {
 export function RunDetailRoute({
   runs,
   onCancelRun,
+  onReloadRun,
   onRetryRun,
   onScoreRun,
   onContinueRun
@@ -61,6 +63,7 @@ export function RunDetailRoute({
     <RunDetail
       onCancelRun={onCancelRun}
       onContinueRun={onContinueRun}
+      onReloadRun={onReloadRun}
       onRetryRun={onRetryRun}
       onScoreRun={onScoreRun}
       run={run}

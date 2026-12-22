@@ -1689,9 +1689,34 @@ button to stop each one. It refreshes every 5 seconds.
   up until someone stops them, so this is where a forgotten *Play* shows. *Open*
   goes to the running one; *Stop all* closes every one.
 - **Runs**: queued (`pending`) or executing. *Cancel* is the run page's cancel:
-  the run is graded on the work it left (ADR-0080).
+  the run is graded on the work it left (ADR-0080). A queued run says what it is
+  waiting for, and its own page shows the same line (ADR-0121):
+  - the run or task holding its queue. A run whose agent has finished still holds
+    it while the worker grades each step, although it already shows as completed;
+  - how many tasks go before it;
+  - the run on the other queue, when one of the two changes the lab's skills;
+  - that no worker answers for its queue, or that it is in no queue. These two do
+    not solve themselves: check Health, or cancel the run and retry it.
 
-The list comes from the lab's database (`GET /api/activity`). The API has no
+  Otherwise the run starts by itself. Cancelling it and creating it again does
+  not make it start sooner. Behind a paused run it waits for you.
+- **Pause and Continue** (here and on the run page, ADR-0122). *Pause* freezes a
+  running run in the middle of its step, for example to close the laptop and move.
+  *Continue* is enabled only while a run is paused, and the run goes on from the
+  same point.
+  - The pause does not count for the run's time, its time limits or its duration.
+  - A paused run keeps its queue. The runs behind it wait until you continue or
+    cancel it.
+  - The computer may sleep, but not restart, and Docker must keep running. After a
+    restart the run is failed, and *Continue from step N* on its page picks it up
+    from the last step it finished. A single-step run starts over.
+  - A run that is being graded cannot be paused. Grading survives sleep.
+  - Closing the computer without pausing no longer cuts the run by itself: on
+    waking it goes on, unless another run used the lab's skills meanwhile. The
+    model request in flight may still fail, so pause first when you can.
+
+The list comes from the lab's database (`GET /api/activity`), and the reason a run
+waits from the queue itself (`GET /api/runs/{id}/waiting`). The API has no
 docker socket, so on open, and on **Check containers**, the page asks the
 worker to compare the sandbox rows with the containers docker really has
 (`POST /api/activity/reconcile`). A row whose container is gone is marked stopped,
