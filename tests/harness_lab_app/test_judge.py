@@ -168,6 +168,27 @@ def test_the_rubric_message_lists_the_files_the_agent_wrote():
     )
 
 
+def test_the_judge_reads_the_check_results_whole():
+    """Both prompts cut them at 8,000 characters, silently."""
+    checks = "- [PASS] exit=0 check\n" * 900 + "- [PASS] exit=0 last_check"
+    assert "last_check" in judge.build_rubric_message(
+        task="t", rubric="r", diff="d", objective_summary=checks
+    )
+    assert "last_check" in judge.build_judge_message(
+        problem_statement="p", diff="d", objective_summary=checks
+    )
+
+
+def test_a_shortened_section_says_what_it_left_out():
+    """A silent cut reads as the end of the evidence."""
+    message = judge.build_rubric_message(
+        task="t", rubric="r", diff="d" * 24_010, report="short"
+    )
+    assert "[... 10 more characters not shown ...]" in message
+    assert message.count("more characters not shown") == 1
+    assert "unknown, not missing" in judge.RUBRIC_SYSTEM_PROMPT
+
+
 def test_files_for_the_judge_are_workspace_relative_and_deduplicated(tmp_path):
     import json
 

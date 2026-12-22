@@ -578,18 +578,45 @@ def describe_objective_for_judge(objective: dict[str, Any] | None) -> str:
     summary = str(objective.get("summary") or "").strip()
     if not checks:
         return summary
+    text = ""
+    for passed_clip, other_clip in _JUDGE_DETAIL_CLIPS:
+        text = _render_checks(checks, summary, passed_clip, other_clip)
+        if len(text) <= JUDGE_EVIDENCE_BUDGET:
+            break
+    return text
+
+
+#: How much check evidence reaches a judge, in characters. The longest real one
+#: is 14,370 (46 checks); past the budget the *outputs* are shortened and every
+#: verdict stays, because a judge reads a check it cannot see as one that never
+#: passed.
+JUDGE_EVIDENCE_BUDGET = 32_000
+
+#: (characters of output kept for a PASS, for anything else), tried in order
+#: until the evidence fits. A failure keeps its output longest: it is the one
+#: that has to be explained.
+_JUDGE_DETAIL_CLIPS = ((600, 600), (120, 600), (0, 600), (0, 160), (0, 0))
+
+
+def _render_checks(
+    checks: list[dict[str, Any]], summary: str, passed_clip: int, other_clip: int
+) -> str:
+    """Every check with its verdict, and as much output as the clips allow."""
     lines = [summary] if summary else []
     for check in checks:
+        clip = other_clip
         if check.get("conclusive") is False:
             reason = str(check.get("inconclusive_reason") or "")
             label = INCONCLUSIVE_LABELS.get(reason, reason)
             verdict = f"INCONCLUSIVE: {label}" if label else "INCONCLUSIVE"
+        elif check.get("passed"):
+            verdict, clip = "PASS", passed_clip
         else:
-            verdict = "PASS" if check.get("passed") else "FAIL"
+            verdict = "FAIL"
         lines.append(f"- [{verdict}] exit={check.get('exit_code')} {check.get('name')}")
-        detail = str(check.get("detail") or "").strip()
+        detail = str(check.get("detail") or "").strip()[:clip]
         if detail:
-            lines.append(f"      {detail[:_JUDGE_DETAIL_CLIP]}")
+            lines.append(f"      {detail}")
     if any(check.get("conclusive") is False for check in checks):
         why = describe_inconclusive(checks)
         lines.append(
@@ -598,9 +625,6 @@ def describe_objective_for_judge(objective: dict[str, Any] | None) -> str:
             "neither confirms nor refutes any rubric level."
         )
     return "\n".join(lines)
-
-
-_JUDGE_DETAIL_CLIP = 600
 
 
 def compute_composite(

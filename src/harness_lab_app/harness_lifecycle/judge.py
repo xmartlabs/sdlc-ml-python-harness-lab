@@ -66,6 +66,8 @@ RUBRIC_SYSTEM_PROMPT = (
     "when a PASS check ran it or the file list names it. A check's OUTPUT "
     "describes the repository the agent was working in; grade the agent's "
     "work, not the repository's pre-existing behaviour that the output reports. "
+    "A section ending in '[... N more characters not shown ...]' was shortened: "
+    "what you do not see there is unknown, not missing. "
     "Treat the agent's claims as claims, not results: a report asserting a "
     "feature that the diff does not implement earns nothing. When the evidence "
     "cannot distinguish two levels, take the lower one and say why. Name the "
@@ -73,11 +75,26 @@ RUBRIC_SYSTEM_PROMPT = (
     "secrets, tokens, or local filesystem paths."
 )
 
-# Keep the prompt bounded: the diff is the signal, the rest is context.
+# Keep the prompt bounded: the diff is the signal, the rest is context. The check
+# results are not in this list: their caller keeps them within a budget without
+# dropping a verdict (``validation.describe_objective_for_judge``), and cutting
+# them here hid 8 to 20 checks from the judge on 30 runs.
 _DIFF_CLIP = 24000
 _TEXT_CLIP = 8000
 _RUBRIC_CLIP = 12000
 _FILES_CLIP = 60
+
+
+def _clip(text: str, limit: int) -> str:
+    """``text`` within ``limit``, saying so when something was left out.
+
+    A silent cut reads as the end of the evidence, so the judge takes what it
+    was not shown for something that is not there.
+    """
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}\n[... {len(text) - limit} more characters not shown ...]"
 
 
 def build_judge_message(
@@ -93,18 +110,17 @@ def build_judge_message(
     """
     blocks = [
         "Grade whether the agent resolved the task.",
-        f"## Problem statement\n\n{problem_statement.strip()[:_TEXT_CLIP]}",
+        f"## Problem statement\n\n{_clip(problem_statement, _TEXT_CLIP)}",
     ]
     if objective_summary.strip():
         blocks.append(
             "## Automated test summary (partial / may be unavailable)\n\n"
-            f"{objective_summary.strip()[:_TEXT_CLIP]}"
+            f"{objective_summary.strip()}"
         )
-    diff = diff.strip()
-    body = diff[:_DIFF_CLIP] if diff else "(no diff produced)"
+    body = _clip(diff, _DIFF_CLIP) or "(no diff produced)"
     blocks.append(f"## Agent diff\n\n{body}")
     if report.strip():
-        blocks.append(f"## Agent report\n\n{report.strip()[:_TEXT_CLIP]}")
+        blocks.append(f"## Agent report\n\n{_clip(report, _TEXT_CLIP)}")
     return "\n\n".join(blocks)
 
 
@@ -161,14 +177,14 @@ def build_rubric_message(
     """
     blocks = [
         "Score the agent's work against the rubric below.",
-        f"## Rubric\n\n{rubric.strip()[:_RUBRIC_CLIP]}",
-        f"## Task given to the agent\n\n{task.strip()[:_TEXT_CLIP]}",
+        f"## Rubric\n\n{_clip(rubric, _RUBRIC_CLIP)}",
+        f"## Task given to the agent\n\n{_clip(task, _TEXT_CLIP)}",
     ]
     if objective_summary.strip():
         blocks.append(
             "## Automated checks already run (facts, not opinions — but an "
             "INCONCLUSIVE check is a fact about the lab, not about the code)"
-            f"\n\n{objective_summary.strip()[:_TEXT_CLIP]}"
+            f"\n\n{objective_summary.strip()}"
         )
     if files_modified:
         listed = "\n".join(f"- {path}" for path in list(files_modified)[:_FILES_CLIP])
@@ -176,14 +192,12 @@ def build_rubric_message(
             "## Files the agent wrote or modified (from the run's tool log — "
             f"facts; the diff below may omit newly created ones)\n\n{listed}"
         )
-    diff = diff.strip()
-    blocks.append(
-        f"## Agent diff\n\n{diff[:_DIFF_CLIP] if diff else '(no diff produced)'}"
-    )
+    body = _clip(diff, _DIFF_CLIP) or "(no diff produced)"
+    blocks.append(f"## Agent diff\n\n{body}")
     if report.strip():
         blocks.append(
             "## Agent report (the agent's own claims — verify against the diff)"
-            f"\n\n{report.strip()[:_TEXT_CLIP]}"
+            f"\n\n{_clip(report, _TEXT_CLIP)}"
         )
     return "\n\n".join(blocks)
 

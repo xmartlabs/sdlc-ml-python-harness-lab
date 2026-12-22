@@ -1166,7 +1166,9 @@ never as a tiebreak between two facts.
 call per run. The judge is given: the case's `scoring.md` rubric, the task
 prompt, the automated checks with their PASS / FAIL / **INCONCLUSIVE** verdicts,
 the diff (clipped to 24k characters) and the agent's own report — which it is
-told to treat as a *claim*, not a result.
+told to treat as a *claim*, not a result. Every check's verdict reaches it: when
+the evidence is long, the outputs are shortened, never the list. Any other section
+that is clipped says how much was left out.
 
 Rubric levels are tagged with what can establish them, and the judge obeys the
 tag ([ADR-0050](adr/0050-a-case-ships-its-own-tests.md)):
