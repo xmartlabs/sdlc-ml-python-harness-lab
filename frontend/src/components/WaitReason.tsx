@@ -15,6 +15,7 @@ const MESSAGES = defineMessages({
   en: {
     waitingFor: "Waiting for ",
     executing: ", which is running",
+    paused: ", which is paused: continue or cancel it and the queue moves on",
     grading: ", which has finished and is being graded",
     step: (step: number, total: number) => ` (step ${step} of ${total})`,
     queuedToo: ", which is waiting too",
@@ -31,6 +32,7 @@ const MESSAGES = defineMessages({
   es: {
     waitingFor: "Esperando a ",
     executing: ", que está corriendo",
+    paused: ", que está en pausa: continuala o cancelala y la cola sigue",
     grading: ", que ya terminó y se está corrigiendo",
     step: (step: number, total: number) => ` (paso ${step} de ${total})`,
     queuedToo: ", que también está esperando",
@@ -62,6 +64,8 @@ export function WaitReason({ wait }: { wait: RunWait }) {
   let doing: ReactNode = null;
   if (blocker.phase === "executing") {
     doing = m.executing;
+  } else if (blocker.phase === "paused") {
+    doing = m.paused;
   } else if (blocker.phase === "waiting") {
     doing = m.queuedToo;
   } else if (blocker.phase === "grading") {
@@ -120,7 +124,10 @@ export function RunWaitNotice({ runId }: { runId: string }) {
         <p>
           <WaitReason wait={wait} />
         </p>
-        {stuck ? null : <p className="muted small">{m.noNeed}</p>}
+        {/* Behind a paused run it does not start by itself: someone has to act. */}
+        {stuck || wait.blocker?.phase === "paused" ? null : (
+          <p className="muted small">{m.noNeed}</p>
+        )}
       </div>
     </div>
   );

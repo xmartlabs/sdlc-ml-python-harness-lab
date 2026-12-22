@@ -244,3 +244,19 @@ def test_an_unreachable_broker_gives_no_snapshot(monkeypatch):
     monkeypatch.setattr(run_waits, "_cache", None)
 
     assert run_waits.lane_snapshot() is None
+
+
+def test_a_run_behind_a_paused_one_says_so(session, tmp_path):
+    paused = _run(
+        session,
+        "a",
+        RunState.running,
+        started_at=NOW - timedelta(minutes=50),
+        paused_at=NOW - timedelta(minutes=5),
+    )
+    waiting = _run(session, "b", RunState.pending)
+    snapshot = LaneSnapshot(active=(_execute("a"),), queued={"runs": (_execute("b"),)})
+    blocker = explain_waits(session, [waiting], snapshot, tmp_path, NOW)["b"]["blocker"]
+    assert blocker["phase"] == "paused"
+    assert blocker["since"] == NOW - timedelta(minutes=5)
+    assert paused.state == RunState.running

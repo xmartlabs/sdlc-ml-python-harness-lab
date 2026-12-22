@@ -69,6 +69,7 @@ from create_run import (
 )
 
 from harness_lab_app.provenance import enrich_metadata
+from harness_lab_app.run_pause import read_pauses, stopped_seconds
 from harness_lab_app.validation import render_command
 
 try:
@@ -3447,6 +3448,11 @@ def collect_claude_usage(out_dir: Path) -> dict:
                 duration_ms += event.get("duration_ms") or 0
     if not saw_result and tool_calls == 0:
         return {}
+    # The CLI times its own turns and cannot know it was frozen (ADR-0122).
+    for path in (out_dir / "steps").glob("step-*.meta.json"):
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            paused = json.loads(path.read_text()).get("paused_seconds") or 0
+            duration_ms = max(0, duration_ms - round(paused * 1000))
     if billing_modes:
         # codex/gemini events (translated by harness_events) carry how the run
         # was paid for. A subscription has no per-token price: the cost is
@@ -4591,7 +4597,13 @@ def main(argv: list[str] | None = None) -> int:
                 env=harness_run_env(args.harness),
                 model=executor_model or "",
             )
-            step_seconds = step_clock() - step_started
+            step_ended = step_clock()
+            # A frozen container's clock keeps going (ADR-0122); only the host's
+            # own sleep stops it.
+            step_paused = stopped_seconds(
+                read_pauses(out_dir), step_started, step_ended, monotonic=True
+            )
+            step_seconds = step_ended - step_started - step_paused
             harness_seconds += step_seconds
             completed_steps += 1
 
@@ -4613,6 +4625,8 @@ def main(argv: list[str] | None = None) -> int:
             steps_dir.mkdir(exist_ok=True)
             step_meta = snapshot_step(workspace, steps_dir, step_n)
             step_meta["seconds"] = round(step_seconds, 2)
+            if step_paused:
+                step_meta["paused_seconds"] = round(step_paused, 2)
             step_meta["prompt_kind"] = prompt_kind
 
             if is_swe_bench:

@@ -180,6 +180,14 @@ def _apply_sqlite_compat_migrations() -> None:
                     "NOT NULL DEFAULT 0"
                 )
             )
+        # Pause and continue (ADR-0122). No earlier run was ever paused.
+        for column, kind in (
+            ("pause_requested", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("paused_at", "DATETIME"),
+            ("paused_seconds", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column not in columns:
+                connection.execute(text(f"ALTER TABLE run ADD COLUMN {column} {kind}"))
         if "lane" not in columns:
             # Null for every earlier run: they all ran on the one lane, `runs`,
             # which is how reconciliation reads a null (ADR-0082).

@@ -151,6 +151,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0119 — An ad hoc task can start from a folder without git](0119-an-adhoc-task-can-start-from-a-folder-without-git.md)
 - [0120 — Memory records attempts, and review comments reach it](0120-memory-records-attempts-and-review-comments-reach-it.md)
 - [0121 — A pending run says what it waits for](0121-a-pending-run-says-what-it-waits-for.md)
+- [0122 — A run can be paused where it is](0122-a-run-can-be-paused-where-it-is.md)
 
 ## Why ADRs exist
 

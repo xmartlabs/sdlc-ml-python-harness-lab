@@ -188,6 +188,21 @@ class PhaseWatch:
             return "slow_phase"
         return None
 
+    def shift(self, seconds: float) -> None:
+        """Move a standing flag's deadlines: the run was stopped meanwhile.
+
+        A person has the whole grace period to answer, whether or not the run
+        was paused in the middle of it.
+        """
+        path = self.run_dir / SLOW_STATE_FILE
+        state = _read_json(path)
+        if not state:
+            return
+        for key in ("slow_since", "decide_by"):
+            if isinstance(state.get(key), int | float):
+                state[key] += seconds
+        _write_json(path, state)
+
     def _clear(self) -> None:
         self._flagged_step, self._flagged_extra = None, -1
         path = self.run_dir / SLOW_STATE_FILE

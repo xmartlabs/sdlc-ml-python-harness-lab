@@ -1697,7 +1697,21 @@ button to stop each one. It refreshes every 5 seconds.
     not solve themselves: check Health, or cancel the run and retry it.
 
   Otherwise the run starts by itself. Cancelling it and creating it again does
-  not make it start sooner.
+  not make it start sooner. Behind a paused run it waits for you.
+- **Pause and Continue** (here and on the run page, ADR-0122). *Pause* freezes a
+  running run in the middle of its step, for example to close the laptop and move.
+  *Continue* is enabled only while a run is paused, and the run goes on from the
+  same point.
+  - The pause does not count for the run's time, its time limits or its duration.
+  - A paused run keeps its queue. The runs behind it wait until you continue or
+    cancel it.
+  - The computer may sleep, but not restart, and Docker must keep running. After a
+    restart the run is failed, and *Continue from step N* on its page picks it up
+    from the last step it finished. A single-step run starts over.
+  - A run that is being graded cannot be paused. Grading survives sleep.
+  - Closing the computer without pausing no longer cuts the run by itself: on
+    waking it goes on, unless another run used the lab's skills meanwhile. The
+    model request in flight may still fail, so pause first when you can.
 
 The list comes from the lab's database (`GET /api/activity`), and the reason a run
 waits from the queue itself (`GET /api/runs/{id}/waiting`). The API has no

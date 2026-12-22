@@ -71,12 +71,14 @@ from harness_lab_app.phase_watch import (
     expected_seconds,
     phase_history,
 )
+from harness_lab_app.run_pause import HOST_SLEEP_SECONDS, PauseControl
 from harness_lab_app.run_service import RunService, continuation_source_dir
 from harness_lab_app.runner_adapter import BenchRunAdapter
 from harness_lab_app.sandbox_service import VALID_KINDS, SandboxService
 from harness_lab_app.schemas import RunConfigCreate
 from harness_lab_app.shared_tree import (
     LEASE_SECONDS,
+    PAUSED_LEASE_SECONDS,
     REFRESH_SECONDS,
     TreeLeases,
     redis_leases,
@@ -537,6 +539,11 @@ def _wall_clock() -> float:
     return time.time()
 
 
+def _monotonic() -> float:
+    """The kernel's monotonic clock, which stands still while the host sleeps."""
+    return time.monotonic()
+
+
 def _redact_api_key(run_id: str, key: str, since: float = 0.0) -> int:
     """Scrub an antigravity_cli run's Gemini API key from everything it wrote.
 
@@ -658,8 +665,13 @@ def _stream_run(
     phase_watch: PhaseWatch | None = None,
     live_grader: LivePhaseGrader | None = None,
     lease_lost: threading.Event | None = None,
+    pause: PauseControl | None = None,
 ) -> StreamOutcome:
     """Persist run output as RunEvents; watch for the four ways a run goes bad.
+
+    ``pause`` freezes and thaws the run when a person asks (ADR-0122). A paused
+    run is judged by nobody, and the time it was stopped (or the host slept)
+    moves every deadline: none of it was the agent's.
 
     ``lease_lost`` is set by the shared-tree lease keeper (ADR-0082) when the
     run no longer holds the tree; the run is then stopped (``lease_lost``).
@@ -711,27 +723,41 @@ def _stream_run(
     # Desktop's VM, whose monotonic clock stops while the host sleeps. A run
     # that spanned three hours of a laptop's sleep was measured at 28% of its
     # real length and outlived its two-hour budget by three hours
-    # (racing3d-v1-K-001). Sleeping time is time the operator waited too.
+    # (racing3d-v1-K-001). Sleeping time is seen, recorded and then excluded
+    # by ``pause`` (ADR-0122), instead of silently missing from the clock.
     started = _wall_clock()
     last_output = started
     last_cancel_check = 0.0
     while True:
-        now = _wall_clock()
+        # Read together: a gap between the two clocks is the host sleeping.
+        now, mono = _wall_clock(), _monotonic()
         if stop_reason is None:
             if now - last_cancel_check >= 1.0:
                 last_cancel_check = now
                 cancelled, extra_wait = _run_controls(session, run_id)
+                if pause is not None:
+                    moved = pause.tick(now, mono, cancelled=cancelled)
+                    if moved > 0:
+                        started += moved
+                        last_output = min(now, last_output + moved)
+                        if step_started is not None:
+                            step_started = min(now, step_started + moved)
+                        if phase_watch is not None:
+                            phase_watch.shift(moved)
                 if cancelled:
                     stop_reason = "cancelled"
+                elif pause is not None and pause.paused:
+                    pass  # frozen: nothing it does or does not do is its own
                 elif lease_lost is not None and lease_lost.is_set():
                     stop_reason = "lease_lost"
                 elif phase_watch is not None:
                     stop_reason = phase_watch.tick(step, step_started, extra_wait, now)
-                if live_grader is not None:
+                if live_grader is not None and not (pause and pause.paused):
                     live_grader.poll()
-            if stop_reason is None and now - started >= timeout_seconds:
+            watched = not (pause and pause.paused)
+            if watched and stop_reason is None and now - started >= timeout_seconds:
                 stop_reason = "timeout"
-            if stop_reason is None:
+            if watched and stop_reason is None:
                 # Which silence this is decides both the budget and the
                 # verdict. A local model is quiet for as long as it takes to
                 # process the prompt before the first token — measured at 318s
@@ -779,6 +805,8 @@ def _stream_run(
         elif not run_failures.is_retry_noise(message, harness):
             # Real work happened, so whatever failed before was survivable.
             stream_errors = 0
+    if pause is not None:
+        pause.close(_wall_clock(), _monotonic())
     return StreamOutcome(
         stop_reason,
         tail,
@@ -1038,15 +1066,30 @@ def _execute_run_body(
             return
         stop = threading.Event()
         lost = threading.Event()
+        paused = threading.Event()
+
+        def hold(on: bool) -> None:
+            """A paused run's lease must outlive the host's sleep (ADR-0122)."""
+            if on:
+                paused.set()
+            else:
+                paused.clear()
+            # Now, not at the keeper's next turn: the lid may close at once.
+            # When it fails, the keeper sets it right within a refresh.
+            with contextlib.suppress(Exception):
+                leases.refresh(run_id, exclusive, seconds=_lease_seconds(paused))
+
         keeper = threading.Thread(
             target=_keep_lease,
-            args=(leases, run_id, exclusive, stop, lost),
+            args=(leases, run_id, exclusive, stop, lost, paused),
             name=f"lease-{run_id}",
             daemon=True,
         )
         keeper.start()
         try:
-            _execute_pending_run(session, run, executor, lane, lease_lost=lost)
+            _execute_pending_run(
+                session, run, executor, lane, lease_lost=lost, hold_lease=hold
+            )
         finally:
             stop.set()
             if exclusive:
@@ -1097,6 +1140,7 @@ def _execute_pending_run(
     executor: RunExecutor,
     lane: str,
     lease_lost: threading.Event | None = None,
+    hold_lease: Callable[[bool], None] | None = None,
 ) -> None:
     settings = get_settings()
     run_id = run.run_id
@@ -1216,6 +1260,15 @@ def _execute_pending_run(
                 phase_watch=phase_watch,
                 live_grader=live_grader,
                 lease_lost=lease_lost,
+                pause=PauseControl(
+                    session,
+                    run_id,
+                    settings.data_runs_dir / run_id,
+                    handle,
+                    now=_wall_clock(),
+                    mono=_monotonic(),
+                    hold=hold_lease,
+                ),
             )
         finally:
             if phase_watch is not None:
@@ -2003,7 +2056,15 @@ class _UnavailableLeases:
     def try_acquire(self, run_id: str, exclusive: bool) -> str | None:  # noqa: ARG002
         raise ConnectionError(f"lease store unavailable: {self._cause!r}")
 
-    def refresh(self, run_id: str, exclusive: bool) -> bool:  # noqa: ARG002
+    def refresh(
+        self,
+        run_id: str,  # noqa: ARG002
+        exclusive: bool,  # noqa: ARG002
+        seconds: int = LEASE_SECONDS,  # noqa: ARG002
+    ) -> bool:
+        raise ConnectionError(f"lease store unavailable: {self._cause!r}")
+
+    def reclaim(self, run_id: str, exclusive: bool) -> bool:  # noqa: ARG002
         raise ConnectionError(f"lease store unavailable: {self._cause!r}")
 
     def release(self, run_id: str, exclusive: bool) -> None:  # noqa: ARG002
@@ -2023,6 +2084,7 @@ def _wait_for_shared_tree(
     """
     announced = False
     store_down = False
+    seen = (_wall_clock(), _monotonic())
     while True:
         try:
             holder = leases.try_acquire(run_id, exclusive)
@@ -2059,10 +2121,20 @@ def _wait_for_shared_tree(
             session.commit()
             announced = True
         time.sleep(SHARED_TREE_POLL_SECONDS)
+        last, seen = seen, (_wall_clock(), _monotonic())
+        if (seen[0] - last[0]) - (seen[1] - last[1]) >= HOST_SLEEP_SECONDS:
+            # The host slept, so the holder's lease lapsed with nobody at
+            # fault. It takes it back at its next refresh: let it go first.
+            time.sleep(REFRESH_SECONDS + SHARED_TREE_POLL_SECONDS)
         session.expire_all()
         run = session.exec(select(Run).where(Run.run_id == run_id)).first()
         if run is None or run.state != RunState.pending:
             return False
+
+
+def _lease_seconds(paused: threading.Event | None) -> int:
+    held = paused is not None and paused.is_set()
+    return PAUSED_LEASE_SECONDS if held else LEASE_SECONDS
 
 
 def _keep_lease(
@@ -2071,8 +2143,12 @@ def _keep_lease(
     exclusive: bool,
     stop: threading.Event,
     lost: threading.Event,
+    paused: threading.Event | None = None,
 ) -> None:
     """Refresh the run's lease until it ends; a killed worker's lease lapses.
+
+    A lease that lapsed is first asked back: the host may have slept, and if no
+    other run was granted the tree meanwhile it is as this run left it.
 
     Sets ``lost`` when the lease can no longer be vouched for: the store says
     it is gone, or no refresh has succeeded for a lease period less one refresh
@@ -2084,7 +2160,9 @@ def _keep_lease(
     last_ok = time.monotonic()
     while not stop.wait(REFRESH_SECONDS):
         try:
-            held = leases.refresh(run_id, exclusive)
+            held = leases.refresh(
+                run_id, exclusive, seconds=_lease_seconds(paused)
+            ) or leases.reclaim(run_id, exclusive)
         except Exception:
             if time.monotonic() - last_ok < LEASE_SECONDS - REFRESH_SECONDS:
                 continue
@@ -3214,6 +3292,14 @@ def _consumes(sender: Any, queue: str) -> bool:
         return False
 
 
+def _release_lease(run_id: str) -> None:
+    """Give back a dead run's lease: a paused one would hold it for days."""
+    with contextlib.suppress(Exception):
+        leases = redis_leases(get_settings().redis_url)
+        for exclusive in (True, False):
+            leases.release(run_id, exclusive)
+
+
 def reconcile_stale_runs(
     client: Any | None = None,
     db_engine: Engine | None = None,
@@ -3261,11 +3347,17 @@ def reconcile_stale_runs(
         for run in stale:
             if client is not None:
                 _stop_orphan_container(client, run.run_id)
+            was_paused = run.paused_at is not None
             service.mark_finished(
                 run.run_id,
                 -1,
-                "Worker restarted while the run was in flight; retry to resume",
+                "Worker restarted while the run was paused, so it lost the step it "
+                "was in; continue it from the last step it finished"
+                if was_paused
+                else "Worker restarted while the run was in flight; retry to resume",
             )
+            if was_paused:
+                _release_lease(run.run_id)
             reconciled += 1
     return reconciled
 
