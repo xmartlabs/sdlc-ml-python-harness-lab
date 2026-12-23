@@ -270,9 +270,9 @@ def test_the_sandbox_profile_reads_the_page_from_the_case(
         session.commit()
     monkeypatch.setattr(tasks, "engine", engine)
     profile = tasks._sandbox_profile("web-run")
-    assert profile == ("", "", "index.html")
+    assert profile == ("", "", "index.html", "")
     assert profile.play_web == "index.html"
-    assert tasks._sandbox_profile("no-such-run") == ("", "", "")
+    assert tasks._sandbox_profile("no-such-run") == ("", "", "", "")
 
 
 def test_the_entrypoint_serves_the_workspace_in_web_mode() -> None:

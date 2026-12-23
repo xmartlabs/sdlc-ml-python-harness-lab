@@ -1,0 +1,10 @@
+{
+  "title": {
+    "en": "{names} build the same 3D chess game",
+    "es": "{names} construyen el mismo ajedrez 3D"
+  },
+  "request": {
+    "en": "a 3D chess game in Godot, with exact rules, a board played with the mouse and a computer opponent.",
+    "es": "un ajedrez 3D en Godot, con reglas exactas, un tablero que se juega con el mouse y un rival controlado por la computadora."
+  }
+}

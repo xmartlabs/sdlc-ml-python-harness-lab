@@ -892,6 +892,7 @@ check-frontend-host:
 	@cd frontend && npm run test:capture
 	@cd frontend && npm run test:local
 	@cd frontend && npm run test:cases
+	@cd frontend && npm run test:share
 	@cd frontend && npx vite build
 	@echo "✅ Frontend gate passed (read-only)."
 

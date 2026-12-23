@@ -153,6 +153,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0121 — A pending run says what it waits for](0121-a-pending-run-says-what-it-waits-for.md)
 - [0122 — A run can be paused where it is](0122-a-run-can-be-paused-where-it-is.md)
 - [0123 — A step graded live is not graded again](0123-a-step-graded-live-is-not-graded-again.md)
+- [0124 — A comparison is shared from the browser that shows it](0124-a-comparison-is-shared-from-the-browser-that-shows-it.md)
 
 ## Why ADRs exist
 

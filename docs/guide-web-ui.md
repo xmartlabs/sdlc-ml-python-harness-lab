@@ -1612,6 +1612,27 @@ recorded appears with its provenance, and the winning cell follows each metric's
 *declared direction* rather than the sign — a lower cost wins, a lower pass rate does
 not.
 
+**Share** ([ADR-0124](adr/0124-a-comparison-is-shared-from-the-browser-that-shows-it.md)).
+With 2 to 4 finished runs picked, *Share* opens the comparison as something to send to
+people outside the lab. A model comparison has the same button, with the first graded
+run of each model.
+
+- **Language** switches the report between Spanish and English, apart from the
+  interface's own language.
+- **Image**, **PDF** and **Copy text** give the same numbers in three forms: checks
+  passed, cost and working time. None carries a lab brand or names a network.
+- **Change the text** edits the names, the title, the summary and the findings. The
+  figures in the table come from the runs and cannot be edited. You can add your own
+  screenshot of each result there.
+- **Film the games** shows for a browser game with a film route (`opencity-web-v1`).
+  It plays the same route in each game, in your browser, and makes two pairs of
+  pictures and a side-by-side video. Keep the tab in view while it films.
+- A yellow notice names what to check before you publish. If it says that a final grade
+  does not match its last step, validate that run again.
+
+The judge's score is not in the report: it is a model's opinion. Nothing is stored, so
+filming again is needed after you leave the page.
+
 **Reading** ([ADR-0060](adr/0060-compare-can-ask-a-model-to-read-the-table.md)).
 Under the table, *Explain this comparison* asks an LLM to say what the numbers mean:
 whether anything improved, which cells were never measured rather than measured at

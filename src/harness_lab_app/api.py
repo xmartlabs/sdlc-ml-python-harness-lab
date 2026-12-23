@@ -171,6 +171,7 @@ from harness_lab_app.session_middleware import (
     session_secret,
     session_ttl,
 )
+from harness_lab_app.share_api import share_router
 from harness_lab_app.staged_skill_service import StagedSkillError, StagedSkillService
 from harness_lab_app.swebench_client import SwebenchFetchError, normalize_instance
 from harness_lab_app.swebench_pro_client import (
@@ -521,6 +522,7 @@ def create_app() -> FastAPI:
     app.include_router(adhoc_router)
     app.include_router(activity_router)
     app.include_router(library_router)
+    app.include_router(share_router)
     app.include_router(checkup_router)
     app.include_router(racing_router)
     app.include_router(racing_evidence_router)

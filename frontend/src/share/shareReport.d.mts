@@ -1,0 +1,47 @@
+export type ShareLang = "en" | "es";
+export type ShareTexts = Partial<Record<"title" | "request" | "credit", Record<ShareLang, string>>>;
+export type ShareRun = {
+  run_id: string;
+  harness: string;
+  model: string;
+  effort: string;
+  passed: number | null;
+  total: number | null;
+  steps: { step: number; passed: number; total: number }[];
+  step_count: number | null;
+  interventions: number | null;
+  continued: boolean;
+  cost_usd: number | null;
+  cost_estimated: boolean;
+  minutes: number | null;
+  final_disagrees: boolean;
+  has_workspace: boolean;
+};
+export type ShareFacts = {
+  case_id: string;
+  case_name: string;
+  same_case: boolean;
+  text: ShareTexts;
+  recordable: boolean;
+  differed: string[];
+  runs: ShareRun[];
+};
+export type ShareRow = { key: "checks" | "cost" | "time"; label: string; values: string[]; best: number | null };
+export type ShareReport = {
+  title: string;
+  lede: string;
+  rows: ShareRow[];
+  findings: string[];
+  note: string;
+  noteShort: string;
+  how: string;
+  credit: string;
+  ask: string;
+};
+export function harnessName(harness: string): string;
+export function modelName(id: string): string;
+export function defaultLabels(runs: ShareRun[]): string[];
+export function shortLabels(labels: string[]): string[];
+export function duration(minutes: number): string;
+export function buildReport(facts: ShareFacts, labels: string[], lang: ShareLang, withPictures: boolean): ShareReport;
+export function buildPost(report: ShareReport, labels: string[], lang: ShareLang): string;

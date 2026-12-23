@@ -23,6 +23,17 @@ or when a fix you expected to work does not hold):
 - **Context:** <model, dataset, environment, version>
 -->
 
+## 2026-12-22 — A browser game is filmed best in the operator's own browser
+
+- A WebGL canvas reads as empty after it is shown, unless its context was created with
+  `preserveDrawingBuffer: true`. A script loaded before the game can add that option by
+  wrapping `getContext` (`share_capture.js`).
+- A browser stops `requestAnimationFrame` in a hidden tab and in a cross-origin frame
+  scrolled out of view, so a frame that is being filmed needs to sit over the page.
+- Do not change `scripts/web_play_server.py` or a case's `starter/` for a lab feature:
+  `own_code` compares old workspaces with them byte for byte. Add files to the
+  sandbox's copy instead (ADR-0124).
+
 ## 2026-12-22 — The live step grades were already the final ones
 
 - On all 176 steps of 87 runs that had both, the grade taken while the agent worked

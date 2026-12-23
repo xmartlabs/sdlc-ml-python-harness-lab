@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { defineMessages, useMessages } from "../i18n";
+import { sharePath } from "../share/sharePath";
 import type { ModelComparison, ModelComparisonRun } from "../types";
 import { languageLabel } from "../caseLanguages.mjs";
 
@@ -27,6 +28,7 @@ const MESSAGES = defineMessages({
         notRun: "No run yet.",
         unknownCost: "not reported",
         previous: "Earlier comparisons on this case",
+        share: "Share",
     },
     es: {
         title: "Modelos en este caso",
@@ -41,6 +43,7 @@ const MESSAGES = defineMessages({
         notRun: "Todavía sin corridas.",
         unknownCost: "no reportado",
         previous: "Comparaciones anteriores en este caso",
+        share: "Compartir",
     },
 });
 
@@ -106,10 +109,21 @@ export function ModelComparisonPanel({ experimentId }: { experimentId: string })
 
     if (!data) return null;
 
+    // One finished run per model, the first of each: what is shared is a pair (or
+    // up to four) of runs, and the page says so.
+    const shared = data.arms.flatMap(
+        (arm) => arm.runs.find((run) => run.passed !== null && run.state !== "running")?.run_id ?? [],
+    );
+
     return (
         <section className="card model-comparison">
             <h3>{m.title}</h3>
             <p className="muted small">{m.intro}</p>
+            {shared.length === data.arms.length && shared.length >= 2 && shared.length <= 4 ? (
+                <Link className="button-link" to={sharePath(shared)}>
+                    {m.share}
+                </Link>
+            ) : null}
             <table className="data-table">
                 <thead>
                     <tr>
