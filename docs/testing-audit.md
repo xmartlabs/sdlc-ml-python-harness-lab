@@ -88,6 +88,18 @@ all five source-editing hooks remain active at commit time and inactive at push
 time. The integration selection now passes 50 cases, including those ten stage
 regressions. The complete gate remains mandatory at commit and push.
 
+### A test that starts a thread (2026-12-22)
+
+The test of a paused run failed now and then, and once stopped a push. It plays the
+API and the worker in two threads, and both sessions shared the one connection of an
+in-memory database (`StaticPool`), so they wrote into each other's transactions. Under
+load it failed 42 times in 480. With a file database and a connection per session,
+which is how the lab runs, it failed 0 times in 480. It still fails when the code it
+protects is disabled.
+
+Give each thread its own connection, and join the thread before its session closes,
+also when an assertion fails (`two_sessions` in `test_run_pause.py`).
+
 ## Remaining work
 
 Keep follow-up contributions separate from this testing change:

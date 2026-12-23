@@ -6,8 +6,9 @@ import json
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
@@ -25,6 +26,9 @@ from harness_lab_app.run_pause import (
 from harness_lab_app.run_progress import SLOW_STATE_FILE, read_progress
 from harness_lab_app.run_service import RunPauseError, RunService
 
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
+
 
 @pytest.fixture
 def session() -> Iterator[Session]:
@@ -33,6 +37,29 @@ def session() -> Iterator[Session]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    with _with_a_run(engine) as opened:
+        yield opened
+
+
+@pytest.fixture
+def two_sessions(tmp_path: Path) -> Iterator[tuple[Session, Session]]:
+    """The API's session and the worker's, on a connection each.
+
+    Two threads over the one in-memory connection above write into each other's
+    transactions, which the lab never does: the API and the worker are two
+    processes on one file. The test then failed now and then with a
+    StaleDataError that no run could have.
+    """
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'lab.db'}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    with _with_a_run(engine) as person, Session(engine) as worker:
+        yield person, worker
+
+
+@contextmanager
+def _with_a_run(engine: Engine) -> Iterator[Session]:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as opened:
         opened.add(Run(run_id="r", run_config_id=1, state=RunState.running))
@@ -223,30 +250,37 @@ def _until(check: Any, seconds: float = 8.0) -> None:
 
 @pytest.mark.parametrize("leap", ["slept", "frozen"])
 def test_the_watchdog_does_not_cut_a_run_for_the_time_it_was_paused(
-    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leap: str
+    two_sessions: tuple[Session, Session],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    leap: str,
 ) -> None:
     """K-005, 2026-12-22: 29 min frozen against a 10 min silence budget."""
+    person, worker = two_sessions
     clock, box = Clock(monkeypatch), Container()
     outcome: list[Any] = []
-    # The watchdog's own session, as in the worker: a person writes from another.
-    with Session(session.get_bind()) as own:
-        watchdog = threading.Thread(
-            target=lambda: outcome.append(
-                _stream(own, tmp_path, box, timeout_seconds=7200, stall_seconds=600)
-            )
+    watchdog = threading.Thread(
+        target=lambda: outcome.append(
+            _stream(worker, tmp_path, box, timeout_seconds=7200, stall_seconds=600)
         )
-        watchdog.start()
-        RunService(session).pause_run("r")
+    )
+    watchdog.start()
+    try:
+        RunService(person).pause_run("r")
         _until(lambda: "pause" in box.calls)
         setattr(clock, leap, 5 * 3600.0)
         time.sleep(1.5)
         assert "stop" not in box.calls, "a paused run is judged by nobody"
-        RunService(session).unpause_run("r")
+        # What the watchdog wrote meanwhile is read again, as each request does.
+        person.expire_all()
+        RunService(person).unpause_run("r")
         _until(lambda: "unpause" in box.calls)
         time.sleep(1.5)
         assert "stop" not in box.calls, "nor for the pause once it goes on"
+    finally:
+        # The thread ends before its session closes, whatever failed above.
         box.over.set()
-        watchdog.join(5)
+        watchdog.join(15)
     assert outcome[0].stop_reason is None
 
 
