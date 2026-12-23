@@ -586,6 +586,15 @@ def describe_objective_for_judge(objective: dict[str, Any] | None) -> str:
     return text
 
 
+def failed_commands(objective: dict[str, Any] | None) -> list[str]:
+    """The commands of the checks that failed. An inconclusive one did not."""
+    return [
+        str(check.get("command") or check.get("name") or "")
+        for check in (objective or {}).get("checks") or []
+        if not check.get("passed") and check.get("conclusive") is not False
+    ]
+
+
 #: How much check evidence reaches a judge, in characters. The longest real one
 #: is 14,370 (46 checks); past the budget the *outputs* are shortened and every
 #: verdict stays, because a judge reads a check it cannot see as one that never

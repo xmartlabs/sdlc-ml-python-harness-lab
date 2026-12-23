@@ -90,6 +90,7 @@ from harness_lab_app.target_service import TargetError, TargetService, clone_sou
 from harness_lab_app.validation import (
     build_validation_spec,
     describe_objective_for_judge,
+    failed_commands,
     spec_deadline_seconds,
 )
 
@@ -1713,7 +1714,15 @@ def _autoscore_run(
             _llm_judge_swe_pro(session, run_service, run_id, evidence, gateway)
             return
 
-        _llm_judge_rubric(session, run_service, run_id, case, evidence, gateway)
+        _llm_judge_rubric(
+            session,
+            run_service,
+            run_id,
+            case,
+            evidence,
+            gateway,
+            failed=failed_commands(objective),
+        )
     except Exception as exc:  # auto-scoring must never fail the run
         session.add(
             RunEvent(
@@ -1808,6 +1817,8 @@ def _llm_judge_rubric(
     case: Case,
     objective_summary: str,
     gateway: Callable[[str, str, str], str] | None,
+    *,
+    failed: list[str],
 ) -> None:
     """Grade a run against its case's written rubric with the audit LLM."""
     from harness_lab_app.harness_lifecycle import judge
@@ -1847,6 +1858,7 @@ def _llm_judge_rubric(
         objective_summary=objective_summary,
         report=report,
         files_modified=_files_modified_for_judge(run_dir, run_id),
+        failed_commands=failed,
         gateway=gateway,
         model=model,
     )

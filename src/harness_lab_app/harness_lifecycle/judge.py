@@ -15,6 +15,8 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from harness_lab_app.harness_lifecycle.rubric_ladder import score_ceiling
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -218,9 +220,15 @@ def judge_rubric_score(
     objective_summary: str = "",
     report: str = "",
     files_modified: Sequence[str] = (),
+    failed_commands: Sequence[str] = (),
     model: str = DEFAULT_JUDGE_MODEL,
 ) -> dict:
-    """One gateway call → ``{score, rationale}``. Raises on an unparseable reply."""
+    """One gateway call → ``{score, rationale}``. Raises on an unparseable reply.
+
+    The judge proposes the level; a failed check the rubric names settles how
+    high it can go (ADR-0125). When that lowers the score, the rationale opens
+    by saying so, with the score the judge gave.
+    """
     user = build_rubric_message(
         task=task,
         rubric=rubric,
@@ -229,4 +237,14 @@ def judge_rubric_score(
         report=report,
         files_modified=files_modified,
     )
-    return parse_judge_score(gateway(model, RUBRIC_SYSTEM_PROMPT, user))
+    result = parse_judge_score(gateway(model, RUBRIC_SYSTEM_PROMPT, user))
+    ceiling = score_ceiling(rubric, failed_commands)
+    if ceiling is not None and result["score"] > ceiling.score:
+        failed = ", ".join(f"`{name}`" for name in ceiling.checks)
+        result["rationale"] = (
+            f"Capped at {ceiling.score}, the judge gave {result['score']}: level "
+            f"{ceiling.level} requires checks that failed ({failed}). "
+            f"{result['rationale']}"
+        ).strip()
+        result["score"] = ceiling.score
+    return result

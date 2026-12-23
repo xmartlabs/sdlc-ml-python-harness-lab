@@ -1178,6 +1178,14 @@ tag ([ADR-0050](adr/0050-a-case-ships-its-own-tests.md)):
 - `[manual]` — only a human running the program can. **The judge never awards
   it** and stops at the highest level below.
 
+Levels are cumulative, and code holds the judge to it
+([ADR-0125](adr/0125-a-failed-check-caps-the-rubric-score.md)). When a check failed, the
+score cannot pass the level below the lowest one that names that check, and the note
+opens with "Capped at 4, the judge gave 9". To get this in your own rubric, write the
+levels as a table and name between backticks the checks each level requires, one by one:
+`san_*` or "`a` to `d`" caps nothing. If your levels do not build on each other, write
+that they are "not cumulative".
+
 This is why a case whose upper levels are all `[manual]` honestly caps an
 automated score at "runs without crashing", however good the program is: the
 evidence to award more does not exist. The fix is a case that ships tests, not a

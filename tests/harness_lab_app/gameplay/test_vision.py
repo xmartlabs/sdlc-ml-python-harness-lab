@@ -442,15 +442,18 @@ def test_short_capture_budget_never_calls_provider(
 
     policy = policy_for(endpoints[0], tmp_path)
     capture = policy.capture_client.capture
+    # The capture is a real request inside the budget, so the budget has to be
+    # roomy: with 5 ms a busy machine timed out before the request went out.
+    budget = 1.0
 
     def delayed(*args):
         result = capture(*args)
-        time.sleep(0.01)
+        time.sleep(budget)
         return result
 
     monkeypatch.setattr(policy.capture_client, "capture", delayed)
     with pytest.raises(DecisionFailure) as error:
-        policy(observation, 0.005)
+        policy(observation, budget)
     assert error.value.outcome == "timeout"
     assert error.value.provenance["model_call"] is False
     assert len(endpoints[1]) == 1
