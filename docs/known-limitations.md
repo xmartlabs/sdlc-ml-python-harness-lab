@@ -198,6 +198,15 @@ and are **not** built yet:
 - An arm's Wilson interval assumes every run is independent. It describes *these
   cases*. Read as "this model on tasks of this kind", it covered only 55–58% of the
   time at 4 cases × 24 repetitions.
+- The rubric judge does not always apply its own rule that levels are cumulative.
+  With every check in view it gave 9 to `opencity-web-v1-K-003`, which fails two
+  checks of level 5. Nothing in code enforces the ladder: under it, that run is a 4,
+  and seven stored runs that fail `own_code` (level 2) while scoring 4 or more would
+  be a 1.
+- Rubric scores of cases with 41 or more checks (`chess3d-v1`, `racing3d-v1`,
+  `opencity3d-v1`, `opencity-web-v1`) recorded before 2026-12-22 were judged without
+  the last 8 to 20 checks. Do not compare them with later ones; re-validate the run
+  to score it again.
 - Nothing compares the judge (`task_completion`) with the checks
   (`task_validation_pass`), and runs the judge could not score drop out of its mean
   uncounted.

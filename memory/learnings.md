@@ -55,6 +55,18 @@ or when a fix you expected to work does not hold):
 - Closing the lid sleeps the Mac even under `caffeinate`. It cut
   `opencity-web-v1-K-001` at step 4 of 5 ("Shared-tree lease lost").
 
+## 2026-12-22 — A judge takes evidence that was cut for evidence that is missing
+
+- The rubric judge read only the first 8,000 characters of the check results. A case
+  with 41 to 46 checks needs 10,000 to 14,000, so 30 of 30 judged runs in four cases
+  lost their last 8 to 20 checks, and the judge wrote that a passed check "is not
+  evidenced". Symptom: every run of a case gets the same score (OpenCity Web: 6, five
+  times out of five).
+- Same runs, whole evidence, two calls each: K-005 (46/46) 6 → 10, chess K-017
+  (41/41) 7 → 10, K-003 (43/46) 6 → 9.
+- When evidence has to be cut, cut what explains a verdict and never the verdict, and
+  say in the text that something was left out.
+
 ## 2026-12-19 — The lab cannot take a template v2.x release through harness-sync-branch
 
 - The lab is at template sync protocol 1, and template v2.x requires 2:

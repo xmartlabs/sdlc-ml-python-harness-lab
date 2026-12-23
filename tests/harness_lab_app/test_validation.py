@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import harness_lab_app.validation as validation
 from harness_lab_app.validation import (
     DEFAULT_VALIDATION_DEADLINE_SECONDS,
+    JUDGE_EVIDENCE_BUDGET,
     VALIDATION_DEPS_DIR,
     _portable_timeout,
     build_validation_spec,
@@ -323,6 +324,51 @@ def test_judge_evidence_is_silent_about_inconclusiveness_when_there_is_none():
     text = describe_objective_for_judge(parse_objective([_result("a", 0)], "tests"))
     assert "[PASS] exit=0 a" in text
     assert "INCONCLUSIVE" not in text
+
+
+def _graded_checks(count: int, *, failed: int, output: str) -> dict:
+    """An objective like a phased web case: one long command per check."""
+    return parse_objective(
+        [
+            _result(
+                f'cd data/runs/r/workspace && python grade.py check c{i:02d} "$PWD"',
+                1 if i == failed else 0,
+                f"c{i:02d} {output}",
+            )
+            for i in range(count)
+        ],
+        "tests",
+    )
+
+
+def test_judge_evidence_keeps_every_verdict_when_the_outputs_do_not_fit():
+    """46 checks came to 12,153 characters and a cut at 8,000 hid the last 15.
+
+    The judge then wrote that `keyboard_walk` "is not evidenced" on runs that
+    had passed it, and scored a 46/46 run 6. Outputs may shrink; no verdict may
+    go missing, and the failure keeps its explanation.
+    """
+    objective = _graded_checks(120, failed=70, output="x" * 590)
+    text = describe_objective_for_judge(objective)
+
+    assert len(text) <= JUDGE_EVIDENCE_BUDGET
+    for i in range(120):
+        assert f"[{'FAIL' if i == 70 else 'PASS'}] exit={int(i == 70)}" in text
+        assert f"check c{i:02d} " in text
+    assert "c70 " + "x" * 500 in text
+
+
+def test_judge_evidence_that_fits_is_not_shortened():
+    objective = _graded_checks(46, failed=-1, output="y" * 100)
+    assert describe_objective_for_judge(objective).count("y" * 100) == 46
+
+
+def test_judge_evidence_never_drops_a_verdict_to_meet_the_budget():
+    """Names alone can pass the budget; then the evidence is long, not partial."""
+    objective = _graded_checks(900, failed=899, output="z" * 590)
+    text = describe_objective_for_judge(objective)
+    assert text.count("exit=") == 900
+    assert "[FAIL] exit=1" in text
 
 
 def test_billed_tokens_count_the_prompt_cache(tmp_path):
