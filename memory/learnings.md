@@ -43,6 +43,16 @@ or when a fix you expected to work does not hold):
 - Long OpenCity runs were not hung. In K-002, K-003 and K-005 between 54% and 71% of
   the agent's time was its own browser tests, drawn without a GPU, mostly in step 5.
 
+## 2026-12-22 — Two threads over one in-memory SQLite connection are not two sessions
+
+- `StaticPool` gives every `Session` the same connection, so sessions in two threads
+  write into each other's transactions. `test_run_pause.py` then failed now and then
+  with `StaleDataError` on `run`, which no real run could have: the API and the worker
+  are two processes with a connection each. Under load it failed 42 times in 480; on
+  a file database with a connection per session, 0 in 480.
+- A test that starts a thread gives it a session on a file database (`two_sessions`),
+  and joins the thread before that session closes, also when an assertion fails.
+
 ## 2026-12-22 — A finished run still holds its lane while it is graded
 
 - A run's state changes when its agent stops, but its Celery task goes on with
