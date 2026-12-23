@@ -210,6 +210,38 @@ def test_a_rubric_case_is_graded_against_its_own_rubric(tmp_path, monkeypatch):
         assert validation.subjective["score_source"] == "llm_judge"
 
 
+def test_a_failed_check_caps_the_judge_in_the_stored_score(tmp_path, monkeypatch):
+    """The rule reaches the record: run score, subjective score and note."""
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(
+        tasks_module, "get_settings", lambda: SimpleNamespace(data_runs_dir=runs)
+    )
+    rubric = "| 2 | Runs (`smoke`) | [check] |\n| 6 | Rotates (`rotation`) | [check] |"
+    with _session() as session:
+        _seed_rubric_run(session, "tetris-auto-4", rubric)
+        (runs / "tetris-auto-4").mkdir(parents=True)
+        (runs / "tetris-auto-4" / "diff.patch").write_text("+def rotate(piece):")
+        failed = {"command": "grade.py check rotation", "passed": False}
+        session.add(
+            Validation(
+                run_id="tetris-auto-4",
+                objective={"passed": False, "checks": [{**failed, "conclusive": True}]},
+            )
+        )
+        session.commit()
+
+        _autoscore_run(
+            session,
+            "tetris-auto-4",
+            gateway=lambda *_: '{"score": 9, "rationale": "Looks complete."}',
+        )
+        assert RunService(session).get_run("tetris-auto-4").score == 2
+        validation = ValidationService(session).get_validation("tetris-auto-4")
+        assert validation is not None
+        assert validation.subjective["functional_score"] == 2
+        assert "Capped at 2, the judge gave 9" in validation.subjective["notes"]
+
+
 def test_a_rubric_stored_as_a_repo_path_is_read_from_disk(tmp_path, monkeypatch):
     runs = tmp_path / "runs"
     (tmp_path / "benchmarks").mkdir()

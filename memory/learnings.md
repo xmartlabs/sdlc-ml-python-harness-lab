@@ -34,6 +34,14 @@ or when a fix you expected to work does not hold):
   `own_code` compares old workspaces with them byte for byte. Add files to the
   sandbox's copy instead (ADR-0124).
 
+## 2026-12-23 — A rule the judge is told is a rule it sometimes applies
+
+- The prompt says rubric levels are cumulative. On `opencity-web-v1-K-003`, with two
+  failed checks of level 5, the judge gave 9 in trials and 4 in the real validation.
+- If the evidence already settles something, compute it and leave the judge the rest
+  (`rubric_ladder.score_ceiling`, ADR-0125). Shorthand in a rubric (`san_*`, `a … b`)
+  reads fine to a person and to a model, and code gets nothing from it.
+
 ## 2026-12-22 — The live step grades were already the final ones
 
 - On all 176 steps of 87 runs that had both, the grade taken while the agent worked

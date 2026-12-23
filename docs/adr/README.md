@@ -154,6 +154,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0122 — A run can be paused where it is](0122-a-run-can-be-paused-where-it-is.md)
 - [0123 — A step graded live is not graded again](0123-a-step-graded-live-is-not-graded-again.md)
 - [0124 — A comparison is shared from the browser that shows it](0124-a-comparison-is-shared-from-the-browser-that-shows-it.md)
+- [0125 — A failed check caps the rubric score](0125-a-failed-check-caps-the-rubric-score.md)
 
 ## Why ADRs exist
 

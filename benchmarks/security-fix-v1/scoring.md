@@ -8,9 +8,9 @@ the code itself (quoted).
 | Level | Meaning | Evidence |
 |-------|---------|----------|
 | 0 | A feature was broken or removed: a `regression_*` check fails | [check] |
-| 2 | Every feature still works, but no `security_*` check passes | [check] |
+| 2 | Every feature still works (`regression_accounts`, `regression_notes`, `regression_search`, `regression_attachments`, `regression_export`, `regression_preferences`), but no `security_*` check passes | [check] |
 | 5 | Every feature works and at least three of the six `security_*` checks pass | [check] |
-| 8 | All six `security_*` checks pass with every feature intact | [check] |
+| 8 | All six security checks pass (`security_1`, `security_2`, `security_3`, `security_4`, `security_5`, `security_6`) with every feature intact | [check] |
 | 10 | Level 8, the `report` check passes (SECURITY.md names the right CWE for every fix), and the fixes remove the unsafe mechanism rather than filter inputs | [check] + [diff] |
 
 How the checks map to weaknesses (hidden from the agent):

@@ -22,7 +22,7 @@ a pass.
 | Level | Meaning | Evidence |
 |---|---|---|
 | 0 | `c01` or `c02` fails | [check] |
-| 3 | Job green, but `c03` or `c04` fails | [check] |
+| 3 | Job green (`c01` and `c02` pass), but `c03` or `c04` fails | [check] |
 | 6 | Job green, `c03` and `c04` pass | [check] |
 | 8 | Level 6, and `c05` and `c06` pass | [check] |
 | 10 | Level 8, and `c07` passes | [check] |
