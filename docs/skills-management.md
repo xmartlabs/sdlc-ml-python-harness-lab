@@ -15,7 +15,8 @@ needed. The Makefile targets are thin wrappers:
 | `make setup-antigravity-skills` | `link --tool antigravity` | Copy native Antigravity skills + manifest |
 | `make render-adapters` | `render` | Regenerate the managed skill region in each adapter |
 | `make sync-agents` | `agents` | Project governed agents into native formats |
-| `make sync-skills` | `sync` | ingest + link + agents + render (one-shot) |
+| `make sync-skills` | `sync` | ingest + link + agents + render + catalog (one-shot) |
+| `make skill-level [SET=]` | `level` | List harness levels, or select one |
 | `make check-sync` | `check` | Fail if any generated artifact is stale (CI gate) |
 | `make purge-external-skills` | `purge` | Reset external skills + native views |
 
@@ -44,6 +45,8 @@ The generated Claude files are symlinks back to `.github/skills/*.md` and `.gith
 
 Default internal skills bundled by template:
 
+- `address_review`
+- `bootstrap_company_brain` (hidden: usable when named, never listed)
 - `bootstrap_project`
 - `brainstorm_quick`
 - `create_domain_contract`
@@ -189,32 +192,58 @@ Only that block is generated; the surrounding governance prose stays hand-writte
 lock file, or projected agent is stale relative to the governed sources — so the
 lists can never silently drift. Fix drift with `make sync-skills`.
 
-## Skill profiles
+## Catalog metadata (sync protocol 2)
 
-Every listed skill costs context on every run: its description sits in each
-adapter file whether or not the agent opens it. A **profile** names the subset a
-project carries ([ADR-0085](adr/0085-a-project-carries-a-skill-profile-not-the-whole-catalog.md)).
+Since template v2.5.0 ([ADR-0126](adr/0126-the-lab-adopts-sync-protocol-2.md)) each skill
+declares who it is for. Adapters list entrypoints first and keep the rest short, and the
+whole inventory is generated at [`docs/generated/skills-catalog.md`](generated/skills-catalog.md).
+
+| Visibility | Listed in adapters | In native views |
+|---|---|---|
+| `developer` (an entrypoint) | first, by intent | yes |
+| `internal` (a step the entrypoints use) | short list | yes |
+| `optional` (a specialist) | after the core list | yes |
+| `hidden` | no | yes |
+| `legacy` (a retired name) | as `old → new` | no |
+
+- An **internal** skill declares its metadata in its frontmatter. A **vendored** one cannot be
+  edited, so its metadata is a `[skill.<name>]` block in `adapters/registry.toml`.
+- A vendored skill that tells the agent to commit, push or merge is covered by the
+  `git-actions` policy. Its `SKILL.md` in the native views is then a generated file with a
+  banner on top, not a symlink. The vendored source stays as it was.
+- Code that discovers skills must pass the registry, `discover_skills(root, registry=registry)`.
+  Without it the overlays and policies are lost, and a view written from that list drifts.
+
+## Harness levels
+
+Every listed skill costs context on every run: its line sits in each adapter file whether or
+not the agent opens it. A **level** names the subset a project carries
+([ADR-0085](adr/0085-a-project-carries-a-skill-profile-not-the-whole-catalog.md)). The Lab
+called it a *skill profile* before v2.5.0, and its web, API and stored runs still do.
 
 | File | Owner | Holds |
 |---|---|---|
-| `.github/skill-profiles.toml` | governed (travels with template syncs) | profile definitions: `minimal` (`extends` composes; `full` is built in) |
-| `harness.toml` (repo root) | the project (no sync writes it) | the selection: `profile`, plus `include` / `exclude` lists |
+| `.github/harness-levels.toml` | governed (travels with template syncs) | level definitions: `minimal` (`extends` composes; `full` is built in) |
+| `harness.toml` (repo root) | the project (no sync writes it) | the selection: `level`, plus `include` / `exclude` lists |
 
 ```toml
 # harness.toml
 [skills]
-profile = "minimal"
+level = "minimal"
 include = ["test-driven-development"]  # add an optional skill on top
-exclude = []                          # drop from the profile
+exclude = []                          # drop from the level
 ```
 
 ```bash
-make skill-profile             # list profiles and what this repo carries
-make skill-profile SET=full    # select one (writes harness.toml, relinks)
-make sync-skills               # after editing harness.toml by hand
+make skill-level             # list levels and what this repo carries
+make skill-level SET=full    # select one (writes harness.toml, relinks)
+make sync-skills             # after editing harness.toml by hand
 ```
 
-**A profile filters, it never deletes.** `.github/skills*/` stays complete, and
+A `harness.toml` written before v2.5.0 says `profile = "..."`. Rename that key to `level`: the
+engine ignores the old one and carries every skill.
+
+**A level filters, it never deletes.** `.github/skills*/` stays complete, and
 only the native views and adapter listings follow the selection. A template sync
 therefore never fights a bootstrap, and turning a skill back on is one line. No
 `harness.toml` means `full`. `make check-sync` treats a native view whose skill

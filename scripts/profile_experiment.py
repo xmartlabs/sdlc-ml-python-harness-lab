@@ -2,7 +2,7 @@
 """Which skill profile should each model carry? A profile x model grid (ADR-0085).
 
 One `harness_by_model` experiment (ADR-0066): every profile in
-`.github/skill-profiles.toml` (plus `full`) crossed with every model. A profile
+`.github/harness-levels.toml` (plus `full`) crossed with every model. A profile
 reaches the run as the `skills_disabled` list that turns the full catalog into
 it, so an arm is an ordinary, reproducible ablation — no new run field.
 
@@ -47,7 +47,7 @@ from harness_lab_app.skills_catalog import known_skill_names  # noqa: E402
 from ml_python_base.skills_sync.profiles import (  # noqa: E402
     FULL,
     disabled_for,
-    load_profiles,
+    load_levels,
 )
 
 HARNESS_PROMPT = "harness"
@@ -108,7 +108,7 @@ def design(
 
 
 def resolve_profiles(names: list[str], catalog: list[str]) -> dict[str, list[str]]:
-    defined = load_profiles(REPO_ROOT)
+    defined = load_levels(REPO_ROOT)
     unknown = sorted(set(names) - set(defined))
     if unknown:
         sys.exit(

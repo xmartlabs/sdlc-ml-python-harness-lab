@@ -28,6 +28,32 @@ def _load_script() -> ModuleType:
 init_project = _load_script()
 
 
+def test_template_remote_setup_defaults_to_this_repository() -> None:
+    result = subprocess.run(
+        ["make", "-n", "template-remote-setup"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "git@github.com:xmartlabs/sdlc-ml-python-template.git" in result.stdout
+    assert "marcosdh1987/ml-python-base" not in result.stdout
+
+
+@pytest.mark.parametrize("variable", ["LEVEL", "PROFILE"])
+def test_make_init_takes_the_level_under_its_new_and_its_former_name(
+    variable: str,
+) -> None:
+    result = subprocess.run(
+        ["make", "-n", "init", "NAME=demo", f"{variable}=full"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert '--level "full"' in result.stdout
+
+
 def _git(root: Path, *args: str) -> None:
     subprocess.run(
         ["git", *args],
@@ -188,20 +214,6 @@ def test_init_mechanism_tests_are_never_rewritten(mini_repo: Path) -> None:
     assert own_test.read_text(encoding="utf-8") == "OLD = 'ml_python_base'\n"
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "git@github.com:xmartlabs/sdlc-ml-python-template.git",
-        "git@github.com:xmartlabs/sdlc-ml-python-base.git",  # former name
-    ],
-)
-def test_both_upstream_names_are_preserved(url: str) -> None:
-    line = f"TEMPLATE_REPO ?= {url}  # ml_python_base\n"
-    text, _replaced, skipped = init_project.rewrite_text(line, "demo", "demo")
-    assert text == line
-    assert skipped == 1
-
-
 def test_rewrite_text_preserves_upstream_lines() -> None:
     text, replaced, skipped = init_project.rewrite_text(
         TEMPLATE_REPO_LINE + "import ml_python_base\n", "demo", "demo"
@@ -212,45 +224,104 @@ def test_rewrite_text_preserves_upstream_lines() -> None:
     assert skipped == 1
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "git@github.com:xmartlabs/sdlc-ml-python-template.git",
+        "git@github.com:xmartlabs/sdlc-ml-python-base.git",  # former name
+        "https://github.com/xmartlabs/sdlc-ml-python-template",
+        "https://github.com/xmartlabs/sdlc-ml-python-template.git",
+        "https://github.com/marcosdh1987/ml-python-base",
+        "https://github.com/marcosdh1987/ml-python-base.git",
+    ],
+)
+def test_upstream_urls_are_preserved(url: str) -> None:
+    line = f"TEMPLATE_REPO ?= {url}  # ml_python_base\n"
+    text, _replaced, skipped = init_project.rewrite_text(line, "demo", "demo")
+    assert text == line
+    assert skipped == 1
+
+
+@pytest.mark.parametrize(
+    "slug", ["marcosdh1987/ml-python-base", "xmartlabs/sdlc-ml-python-template"]
+)
+def test_upstream_slugs_are_preserved(slug: str) -> None:
+    line = f'DEFAULT_REPOSITORY = "{slug}"\n'
+    assert init_project.rewrite_text(line, "demo", "demo") == (line, 0, 1)
+
+
+def test_a_path_that_looks_like_a_slug_is_still_renamed() -> None:
+    text, replaced, _ = init_project.rewrite_text("src/ml-python-base\n", "d", "d")
+    assert (text, replaced) == ("src/d\n", 1)
+
+
+def test_make_init_formats_after_the_rename_and_before_the_gate() -> None:
+    """The rename changes line lengths; `make ci` only checks the format."""
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("\ninit:\n")[1].split("\n\n")[0]
+    steps = [
+        line.split("$(MAKE) ")[1].split()[0]
+        for line in recipe.splitlines()
+        if "$(MAKE) " in line
+    ]
+    assert steps.index("install") < steps.index("format") < steps.index("ci")
+
+
 # --------------------------------------------------------------------------
-# Skill profile selection (ADR-0085)
+# Harness level selection (ADR-0003)
 # --------------------------------------------------------------------------
 
 
-def _add_profiles(root: Path) -> None:
-    (root / ".github").mkdir(exist_ok=True)
-    (root / ".github/skill-profiles.toml").write_text(
-        '[profile.minimal]\nskills = ["verify_changes"]\n', encoding="utf-8"
+def _with_levels(root: Path) -> Path:
+    levels = root / ".github/harness-levels.toml"
+    levels.parent.mkdir(parents=True, exist_ok=True)
+    levels.write_text(
+        '[level.minimal]\nskills = ["verify_changes"]\n', encoding="utf-8"
     )
     _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", "profiles")
+    _git(root, "commit", "-q", "-m", "levels")
+    return root
 
 
-def test_init_selects_the_minimal_profile_by_default(mini_repo: Path) -> None:
-    _add_profiles(mini_repo)
+def test_init_selects_minimal_by_default(mini_repo: Path) -> None:
+    _with_levels(mini_repo)
     assert _run(mini_repo) == 0
-    text = (mini_repo / "harness.toml").read_text(encoding="utf-8")
-    assert 'profile = "minimal"' in text
+    assert 'level = "minimal"' in (mini_repo / "harness.toml").read_text(
+        encoding="utf-8"
+    )
 
 
-def test_init_refuses_an_unknown_profile_before_touching_anything(
-    mini_repo: Path,
-) -> None:
-    _add_profiles(mini_repo)
+def test_init_selects_full_on_request(mini_repo: Path) -> None:
+    _with_levels(mini_repo)
+    assert _run(mini_repo, "--level", "full") == 0
+    assert 'level = "full"' in (mini_repo / "harness.toml").read_text(encoding="utf-8")
+
+
+def test_an_unknown_level_fails_before_any_rewrite(mini_repo: Path) -> None:
+    _with_levels(mini_repo)
     before = _snapshot(mini_repo)
-    assert _run(mini_repo, "--profile", "tiny") == 1
+    assert _run(mini_repo, "--level", "tiny") == 1
     assert _snapshot(mini_repo) == before
+    assert (mini_repo / "src/ml_python_base").is_dir()
 
 
-def test_init_keeps_an_existing_selection(mini_repo: Path) -> None:
-    _add_profiles(mini_repo)
-    (mini_repo / "harness.toml").write_text('[skills]\nprofile = "full"\n', "utf-8")
+def test_init_never_overwrites_a_project_selection(mini_repo: Path) -> None:
+    _with_levels(mini_repo)
+    own = mini_repo / "harness.toml"
+    own.write_text('[skills]\nlevel = "full"\n', encoding="utf-8")
     _git(mini_repo, "add", "-A")
-    _git(mini_repo, "commit", "-q", "-m", "selection")
+    _git(mini_repo, "commit", "-q", "-m", "own selection")
     assert _run(mini_repo) == 0
-    assert 'profile = "full"' in (mini_repo / "harness.toml").read_text("utf-8")
+    assert own.read_text(encoding="utf-8") == '[skills]\nlevel = "full"\n'
 
 
-def test_a_template_without_profiles_keeps_the_full_catalog(mini_repo: Path) -> None:
+def test_a_clone_without_level_definitions_writes_no_selection(mini_repo: Path) -> None:
     assert _run(mini_repo) == 0
+    assert not (mini_repo / "harness.toml").exists()
+
+
+def test_dry_run_reports_the_level_without_writing(mini_repo: Path, capsys) -> None:
+    _with_levels(mini_repo)
+    assert _run(mini_repo, "--dry-run") == 0
+    assert "select harness level 'minimal'" in capsys.readouterr().out
     assert not (mini_repo / "harness.toml").exists()

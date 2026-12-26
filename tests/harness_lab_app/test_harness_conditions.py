@@ -83,6 +83,27 @@ def test_projection_makes_the_target_self_contained(registry, tmp_path):
     assert "BEGIN GENERATED SKILLS" in (target / "CLAUDE.md").read_text()
 
 
+@pytest.mark.parametrize(
+    "tool_id", ["claude", "opencode", "codex", "gemini", "antigravity"]
+)
+def test_a_projected_harness_carries_the_adopted_release(registry, tmp_path, tool_id):
+    """What the next agent reads, per tool: v2.5.0's rules and the git policy."""
+    _skip_if_claude_md_masked()
+
+    target = tmp_path / "repo"
+    target.mkdir()
+    project_harness(_LAB, target, registry, tool_ids=(tool_id,))
+
+    tool = registry.tool(tool_id)
+    adapter = (target / tool.adapter_file).read_text()
+    assert "**Every change, even one line:**" in adapter
+    assert "Original data is immutable" in adapter
+    assert "reproduce it and state a hypothesis before editing" in adapter
+    assert "**Working loop checkpoints**" in adapter
+    vendored = target / tool.native_skills_dir / "writing-plans" / "SKILL.md"
+    assert "Governed overlay" in vendored.read_text()
+
+
 def test_projection_backs_up_governance_it_displaces(registry, tmp_path):
     _skip_if_claude_md_masked()
 

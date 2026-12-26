@@ -20,6 +20,12 @@ This file defines Level 3 enforcement so quality does not depend on model behavi
   region is stale relative to the governed sources in `.github/`.
 - `make format` and `make fix` are **local-only** — run them before pushing.
 
+## Dependencies
+
+- Every runtime or test dependency is declared in `pyproject.toml` and locked with
+  `uv lock`. Never `pip install` or `uv pip install` ad hoc to make a test pass: the
+  gate would be green here and red on a clean clone.
+
 ## Baseline Commands
 
 - `make check` — read-only quality gate (use in CI).

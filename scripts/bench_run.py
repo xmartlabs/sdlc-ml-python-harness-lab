@@ -481,13 +481,19 @@ def _require_masked_lab_root() -> None:
 
 def build_effective_skills(disabled: list[str], extra: list[str]) -> list:
     """Governed skills minus `disabled`, plus staged `extra`. Fails fast on
-    unknown names or collisions, BEFORE any view is mutated."""
+    unknown names or collisions, BEFORE any view is mutated.
+
+    Discovery takes the registry: without it a skill loses its governed
+    description and its policies, and the views a run writes drop the overlay
+    that `make sync-skills` generates (ADR-0126)."""
+    from ml_python_base.skills_sync.config import DEFAULT_REGISTRY_PATH, load_registry
     from ml_python_base.skills_sync.discovery import (
         discover_skills as discover_governed,
     )
     from ml_python_base.skills_sync.models import KIND_EXTERNAL, Skill
 
-    governed = discover_governed(REPO_ROOT)
+    registry = load_registry(REPO_ROOT / DEFAULT_REGISTRY_PATH)
+    governed = discover_governed(REPO_ROOT, registry=registry)
     known = {skill.name for skill in governed}
     unknown = sorted(set(disabled) - known)
     if unknown:
@@ -734,11 +740,13 @@ def inject_harness(
 
 def restore_full_skill_views() -> None:
     """Re-sync every native view from the governed source (idempotent)."""
+    from ml_python_base.skills_sync.config import DEFAULT_REGISTRY_PATH, load_registry
     from ml_python_base.skills_sync.discovery import (
         discover_skills as discover_governed,
     )
 
-    apply_skill_views(discover_governed(REPO_ROOT))
+    registry = load_registry(REPO_ROOT / DEFAULT_REGISTRY_PATH)
+    apply_skill_views(discover_governed(REPO_ROOT, registry=registry))
 
 
 @functools.cache

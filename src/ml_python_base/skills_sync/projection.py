@@ -138,7 +138,11 @@ def project_harness(
     ``source_root``, which no mask covers.
     """
     result = ProjectionResult()
-    resolved = skills if skills is not None else discover_skills(source_root)
+    resolved = (
+        skills
+        if skills is not None
+        else discover_skills(source_root, registry=registry)
+    )
     result.skills = [skill.name for skill in resolved]
     agents = discover_agents(source_root)
 

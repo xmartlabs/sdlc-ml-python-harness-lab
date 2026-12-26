@@ -69,3 +69,18 @@ def test_a_batch_carries_the_profile_to_every_run():
         skill_profile="minimal",
     )
     assert batch.skills_disabled == profile_disabled("minimal")
+
+
+def test_the_catalog_survives_a_root_without_a_registry(tmp_path, monkeypatch):
+    """Scoring reads the catalog: a missing registry must not lose a run's scores."""
+    from harness_lab_app.config import get_settings
+
+    skills = tmp_path / ".github/skills"
+    skills.mkdir(parents=True)
+    (skills / "alpha.md").write_text("---\nname: alpha\ndescription: a\n---\n")
+    monkeypatch.setenv("HARNESS_LAB_REPO_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        assert known_skill_names() == {"alpha"}
+    finally:
+        get_settings.cache_clear()

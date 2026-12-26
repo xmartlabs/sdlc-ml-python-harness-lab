@@ -30,7 +30,7 @@ gate is green.
    `tests/` change without a matching `docs/` update; the `document` phase satisfies
    it deliberately.
 5. **CI is read-only.** Use `make fix` / `make format` locally; CI only verifies
-   (`make ci` = `make check` + `make check-sync`). See `.github/automation.md`.
+   (`make ci`). See `.github/automation.md`.
 
 ## Operating discipline for agents
 
@@ -48,9 +48,9 @@ These rules apply to any agent (any tool) executing a non-trivial coding task.
    If you skip a skill, state the reason in the run trace. Skip straight to a tiny
    edit only when the user explicitly asks for one.
 7. **Validate before claiming done.** Never report completion without running the
-   repository's validation gate (prefer `make` targets) and reporting the exact
-   commands and their results. If no suitable target exists, run the most relevant
-   tests/lints directly and explain the fallback.
+   repository's validation gate, exercising the changed behavior, and giving the
+   completion report defined in `verify_changes`. A check that did not run is
+   `NOT_RUN` or `BLOCKED`, never `PASS`.
 8. **Minimize human interventions.** Before asking the user, inspect the repo, read
    relevant files, run safe read-only commands, and make a reasonable assumption when
    the next step is low-risk and reversible. Ask only for destructive actions,
@@ -59,16 +59,31 @@ These rules apply to any agent (any tool) executing a non-trivial coding task.
 9. **Stay in scope.** For task- or benchmark-scoped work, edit only inside the
    requested directory unless the user authorizes repository-level changes. If a
    change outside scope seems necessary, stop and explain why before editing.
+10. **Delegate as a closed loop.** When you use subagents, follow the Subagent Handoff
+    Contract in `.github/orchestration.md`: bound the subproblem, delegate, wait for an
+    explicit result, and merge it into the plan before advancing. Task bookkeeping
+    without a received result and a visible merge is not delegation and is not progress.
+11. **Checkpoint verified milestones.** After each phase gate goes green, record a
+    checkpoint (completed milestone, plan position, green gates) so a run interrupted
+    mid-response can resume from the last confirmed milestone instead of restarting or
+    falsely claiming completion. A milestone that was never checkpointed is unconfirmed
+    on resume and must be re-verified. See `.github/orchestration.md`.
 
 ## Run trace & handoff
 
-Leave an auditable trace so a reviewer (human or LLM) can reconstruct the run:
+Leave an auditable trace so a reviewer (human or LLM) can reconstruct the run. A tiny
+change needs only the last item, in its short form:
 
 - **At start:** state the governed files you read, the skills you will use (and why),
   the edit/path boundary, and a short plan with validation steps.
-- **At end:** a concise handoff — skills actually used, files changed, gates/tests run
-  with results, any skipped validation and why, assumptions made, and any human
-  intervention required.
+- **After each phase:** a checkpoint line — the milestone completed, the plan position
+  (e.g. "3/5 phases"), and the exit gate that went green. This is the resume anchor: an
+  interrupted run re-enters at the step after the last such line.
+- **For each delegation:** the bounded subproblem, the result received, and where it was
+  merged into the plan — so a reviewer can see a real delegate-and-merge loop, not task
+  bookkeeping.
+- **At end:** the `verify_changes` completion report, plus skills actually used,
+  assumptions made, and any human intervention required.
 
 ## Degraded runtimes
 

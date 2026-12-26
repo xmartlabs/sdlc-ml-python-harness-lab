@@ -918,16 +918,18 @@ ci:
 # Renames the package, rewrites references (keeping the upstream template URL),
 # creates .env, then chains environment setup and the read-only gates.
 # Usage:
-#   make init NAME=my_project [PROFILE=minimal|full]
-# PROFILE picks the skills the project starts with (ADR-0085; default minimal):
+#   make init NAME=my_project [LEVEL=minimal|full]
+# LEVEL picks the skills the project starts with (ADR-0085; default minimal):
 # it writes harness.toml, and `sync-skills` links and lists only those. The
-# other skills stay in .github/skills*/, one harness.toml line away.
+# other skills stay in .github/skills*/, one harness.toml line away. PROFILE is the
+# former name of LEVEL and still works.
 # Preview without writing:
 #   python3 scripts/init_project.py --name my_project --dry-run
 init:
 	@[ -n "$(NAME)" ] || { echo "❌ Usage: make init NAME=my_project"; exit 1; }
-	@python3 scripts/init_project.py --name "$(NAME)" $(if $(PROFILE),--profile "$(PROFILE)",)
+	@python3 scripts/init_project.py --name "$(NAME)" $(if $(or $(LEVEL),$(PROFILE)),--level "$(or $(LEVEL),$(PROFILE))",)
 	@$(MAKE) install
+	@$(MAKE) format
 	@$(MAKE) sync-skills
 	@$(MAKE) template-remote-setup
 	@$(MAKE) ci
@@ -1081,10 +1083,11 @@ sync-skills:
 check-sync:
 	@$(SKILLS_SYNC) check
 
-# Skill profiles (ADR-0085): list them and what this repo carries, or select one
-# (writes harness.toml and rebuilds the views). Usage: make skill-profile [SET=minimal]
-skill-profile:
-	@$(SKILLS_SYNC) profile $(if $(SET),--set $(SET),)
+# Harness levels (ADR-0085, ADR-0126): list them and what this repo carries, or select
+# one (writes harness.toml and rebuilds the views). `skill-profile` is the Lab's former
+# name for the same target. Usage: make skill-level [SET=minimal]
+skill-level skill-profile:
+	@$(SKILLS_SYNC) level $(if $(SET),--set $(SET),)
 
 # Lab: a profile x model grid (harness_by_model). Usage:
 # make skill-profile-experiment MODELS="claude-haiku-4-5-20251001 claude-opus-5-5" CASES="a b c" [PROFILES="full minimal" REPS=3 LAUNCH=1]
@@ -1166,7 +1169,7 @@ help:
 	@echo "🧰 Agentic Harness Lab - Available Commands:"
 	@echo ""
 	@echo "Development Setup:"
-	@echo "  make init NAME=my_project Bootstrap a fresh clone as a new project (rename + env + gates; PROFILE=minimal)"
+	@echo "  make init NAME=my_project Bootstrap a fresh clone as a new project (rename + env + gates; LEVEL=minimal)"
 	@echo "  make install              Set up virtual environment and dependencies"
 	@echo "  make auth-codex           Sign Codex CLI in with your ChatGPT plan (lab session, not ~/.codex)"
 	@echo "  make auth-gemini          Sign Gemini CLI in with Google (lab session, not ~/.gemini)"
@@ -1226,7 +1229,7 @@ help:
 	@echo "  make render-adapters     Regenerate the managed skill region in every adapter file"
 	@echo "  make sync-skills         Sync external skills to .github/skills-external and refresh native adapters"
 	@echo "  make check-sync          Fail if generated skill artifacts are stale (CI drift gate)"
-	@echo "  make skill-profile [SET=] List skill profiles / select one into harness.toml (ADR-0085)"
+	@echo "  make skill-level [SET=]   List harness levels / select one into harness.toml (ADR-0085)"
 	@echo "  make skill-census        Skill usage per model/case/harness, with each skill's size"
 	@echo "  make skill-profile-experiment / refine-skill   Lab experiments on profiles and rewrites"
 	@echo "  make add-skill-trial SKILL=<name>   Trial one skill on top of a profile (default minimal)"
@@ -1251,7 +1254,7 @@ clean:
 .DEFAULT_GOAL := help
 
 # Declare phony targets
-.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check check-skill-tests typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-reproduce harness-proposal-issue harness-proposal-outcome harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
+.PHONY: auth-codex auth-gemini auth-status init install setup-hooks opencode opencode-doctor build-api run-api-docker stop-docker build-fresh app-up app-down app-up-prod app-down-prod app-reset-db backup app-smoke-test app-runner-smoke app-test images-3d sandbox-build clean help generate-requirements test test-unit format lint lint-fast fix fix-force check check-skill-tests typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters sync-skills check-sync prompts prompts-check healthtech-personas healthtech-personas-check healthbench-fetch purge-external-skills sync-gateway-models set-password demo-check harness-check harness-export case-import app-worker-host app-api-host app-host improve harness-proposal harness-reproduce harness-proposal-issue harness-proposal-outcome harness-status harness-sync-preview harness-sync-branch harness-sync-clean langfuse-check langfuse-export langfuse-backfill prune skill-census skill-level skill-profile skill-profile-experiment refine-skill add-skill-trial stage-candidate
 
 # Text gameplay contract fixture (PR1); this does not run a coding benchmark.
 # MODEL is optional and must identify an already loaded LM Studio model.

@@ -81,6 +81,36 @@ make harness-sync-clean REF=vX.Y.Z
 
 `main` is never modified — the candidate lives entirely in its worktree and branch.
 
+## What the Lab keeps of its own
+
+A sync overwrites the governed files, so it also overwrites the Lab's rules in them. After a
+sync, put these back before committing. `git diff HEAD` shows each one as a removal.
+
+| File | What is the Lab's |
+|---|---|
+| `.github/standards.md` | *Tool Selection and Shared Usage Budget*; the parts of `make ci`; no *Release Discipline*, which names targets that only the template has |
+| `.github/automation.md` | The whole file: it describes the Lab's gate and Git hooks |
+| `.github/agents/tester.md`, `.github/skills/generate_e2e_tests.md` | The use of `sensible_testing` |
+| `.github/skills/address_review/` | The same code, formatted: the Lab's commit hook runs `ruff` on it |
+
+These exist only in the Lab. A sync does not delete them, although the preview lists them:
+`sensible_testing`, `review_pr`, `xmartlabs-branding`, `adapters/templates/gemini-cli.md.j2`.
+
+Two things a governance sync never brings, and that a protocol change does need: the engine in
+`src/ml_python_base/skills_sync/` and `adapters/registry.toml`
+([ADR-0126](../adr/0126-the-lab-adopts-sync-protocol-2.md) is the example).
+
+## Recording the adoption
+
+Once the change is merged to `main`:
+
+```bash
+make harness-adopt REF=vX.Y.Z   # writes .harness-version.yaml; commit it
+make harness-status             # installed = latest
+```
+
+Do not run it earlier: from that moment every run says that it used that release.
+
 ## Exit codes
 
 `0` ok · `2` invalid ref/args · `3` failed precondition · `4` protocol incompatibility ·

@@ -35,7 +35,7 @@ const MESSAGES = defineMessages({
       inconclusive: "inconclusive",
       no_signal: "no signal"
     } as Record<PruningVerdict["decision"], string>,
-    next: "Next: a removable verdict feeds a skill profile (.github/skill-profiles.toml, make skill-profile-experiment); inconclusive needs more cases or repetitions; no signal needs harder cases."
+    next: "Next: a removable verdict feeds a skill profile (.github/harness-levels.toml, make skill-profile-experiment); inconclusive needs more cases or repetitions; no signal needs harder cases."
   },
   es: {
     heading: "Poda del arnés",
@@ -58,7 +58,7 @@ const MESSAGES = defineMessages({
       inconclusive: "no concluyente",
       no_signal: "sin señal"
     } as Record<PruningVerdict["decision"], string>,
-    next: "Siguiente: un veredicto removible alimenta un perfil de skills (.github/skill-profiles.toml, make skill-profile-experiment); no concluyente necesita más casos o repeticiones; sin señal necesita casos más difíciles."
+    next: "Siguiente: un veredicto removible alimenta un perfil de skills (.github/harness-levels.toml, make skill-profile-experiment); no concluyente necesita más casos o repeticiones; sin señal necesita casos más difíciles."
   }
 });
 

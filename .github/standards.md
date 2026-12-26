@@ -27,7 +27,52 @@ Primary commands:
 - `make add PKG=<package>`
 - `make format` / `make fix` — local-only (mutate the tree).
 - `make check` — read-only quality gate (CI-safe).
-- `make ci` — full read-only pipeline (`check` + `check-sync`).
+- `make ci` — full read-only pipeline (`check` + `check-sync` + `check-frontend`).
+
+### Retry and Malformed-Command Policy
+
+The **execution loop** is the agent's working iteration cycle: form hypothesis →
+run targeted command → interpret result → update hypothesis or advance.
+
+- Run each verification command once per hypothesis.
+- If a command fails, diagnose the failure before re-running it.
+- A truncated or malformed command (incomplete syntax, missing arguments) MUST NOT
+  be retried as-is; correct the command before retrying. Repeated identical
+  malformed retries are a **workflow failure signal** (the agent is thrashing) and
+  require the execution loop to pause for diagnosis before continuing.
+- Do not repeat read-only inspection commands (file reads, grep, etc.) unless the
+  working hypothesis has changed since the last run.
+
+### Bug-Fix Discipline
+
+For any bug fix, follow an explicit, mandatory loop rather than ad hoc reasoning:
+
+1. **Reproduce** the failure with a concrete command or test before editing.
+2. **Isolate** the smallest code path that triggers it.
+3. **Hypothesize** the root cause and state it plainly, backed by evidence.
+4. **Fix** the cause minimally, changing only the files in scope.
+5. **Verify** against the same failure mode: re-run the exact repro and the
+   narrowest relevant target test.
+
+These gates apply to every fix:
+
+- Every edit batch must pass a fast parse/compile check (`py_compile` / `make lint`)
+  before any smoke test; building on a file that does not parse is a
+  **workflow failure signal**.
+- If the preferred test runner is unavailable, fall back immediately to the lightest
+  check that executes the real test code (the repo's documented runner, then
+  `python -m pytest`, then direct execution of the real test functions); stopping,
+  or verifying with a syntax check alone, is a **workflow failure signal**.
+- Verifying with a self-written synthetic script instead of the real test via the
+  repo's runner is a **workflow failure signal**.
+- A success or "done" claim without at least one executed verification command is a
+  **workflow failure signal**.
+- After a failed verification or failed patch, re-reading unchanged code, or
+  retrying the same command or path more than twice, is a
+  **workflow failure signal** — re-anchor from a fresh narrow read and advance.
+
+The `systematic_debugging` skill carries the full loop. Jumping straight to a fix
+without a stated repro and hypothesis is a **workflow failure signal**.
 
 ## Code Quality
 
@@ -90,6 +135,16 @@ behalf; they are never the author, committer, or co-author of record.
 Before finalizing generated work:
 
 1. Code artifacts are in English.
-2. Relevant quality checks ran (`make check` and/or targeted tests).
+2. The narrowest relevant target test for the changed behavior ran and passed
+   (focused test first); `make check` covers the broader gate. Syntax or manual
+   inspection only supplements executed tests — it never replaces them.
 3. Data flow respects raw vs processed boundaries.
 4. Implementation changes include/update documentation under `docs/`.
+
+## Branch Finishing
+
+When finishing a branch, keep the work scoped to the task. Do not spend
+branch-finishing time on unrelated repository chores — git identity/config,
+environment bootstrap, or tooling setup — unless the task itself is specifically
+about repository bootstrap. Lateral setup work during branch finishing is a scope
+leak and should be deferred or raised separately.

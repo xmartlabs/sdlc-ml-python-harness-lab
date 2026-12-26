@@ -14,6 +14,7 @@ from harness_lab_app.provenance import compute_condition_hash
 from harness_lab_app.run_service import RunPreflightError, RunService
 from harness_lab_app.runner_adapter import BenchRunAdapter
 from harness_lab_app.schemas import RunConfigCreate, RunCreate
+from ml_python_base.skills_sync.overlay import BANNER_TITLE
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPTS = _REPO_ROOT / "scripts"
@@ -180,6 +181,27 @@ def test_restore_at_start_heals_a_pre_ablated_tree(temp_repo):
     # The guard (restore before every run) brings the full view back.
     bench_run.restore_full_skill_views()
     assert (temp_repo / ".opencode" / "skills" / "beta").is_dir()
+
+
+def test_a_run_keeps_the_governed_overlay_of_a_vendored_skill(temp_repo):
+    """Protocol 2: the views a run writes are the ones `make sync-skills` writes.
+
+    Discovering skills without the registry drops the policy banner and leaves the
+    raw vendored file, which tells the agent to commit, in every tool's view.
+    """
+    vendored = temp_repo / ".github/skills-external/writing-plans"
+    vendored.mkdir()
+    (vendored / "SKILL.md").write_text(
+        "---\nname: writing-plans\ndescription: plan\n---\nThen git commit.\n"
+    )
+    view = temp_repo / ".opencode/skills/writing-plans/SKILL.md"
+
+    bench_run.apply_skill_views(bench_run.build_effective_skills(["beta"], []))
+    assert BANNER_TITLE in view.read_text()
+
+    bench_run.restore_full_skill_views()
+    assert BANNER_TITLE in view.read_text()
+    assert BANNER_TITLE not in (vendored / "SKILL.md").read_text()
 
 
 def test_extra_skill_is_linked_and_removed(temp_repo):

@@ -215,7 +215,7 @@ const MESSAGES = defineMessages({
       profileHint: (name: string, count: number) =>
         name === "full"
           ? "Every governed skill."
-          : `${count} skills — the rest stay in the repo, hidden for this run (.github/skill-profiles.toml).`
+          : `${count} skills — the rest stay in the repo, hidden for this run (.github/harness-levels.toml).`
     },
     actions: {
       validating: "Validating...",
@@ -405,7 +405,7 @@ const MESSAGES = defineMessages({
       profileHint: (name: string, count: number) =>
         name === "full"
           ? "Todas las skills gobernadas."
-          : `${count} skills — el resto queda en el repo, oculto para esta corrida (.github/skill-profiles.toml).`
+          : `${count} skills — el resto queda en el repo, oculto para esta corrida (.github/harness-levels.toml).`
     },
     actions: {
       validating: "Validando...",

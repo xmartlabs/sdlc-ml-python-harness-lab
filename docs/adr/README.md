@@ -155,6 +155,7 @@ The `/adr` slash command (Claude Code) scaffolds a new record from the template.
 - [0123 — A step graded live is not graded again](0123-a-step-graded-live-is-not-graded-again.md)
 - [0124 — A comparison is shared from the browser that shows it](0124-a-comparison-is-shared-from-the-browser-that-shows-it.md)
 - [0125 — A failed check caps the rubric score](0125-a-failed-check-caps-the-rubric-score.md)
+- [0126 — The Lab adopts sync protocol 2 and the harness of ml-python-base v2.5.0](0126-the-lab-adopts-sync-protocol-2.md)
 
 ## Why ADRs exist
 
