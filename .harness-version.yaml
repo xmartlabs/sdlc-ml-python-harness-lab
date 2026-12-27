@@ -1,0 +1,13 @@
+schema_version: 1
+installed:
+  repository: xmartlabs/sdlc-ml-python-template
+  ref: v2.5.0
+  commit: e738f15d8f82db3ab73b2804da9b130a96e78b7f
+  channel: governance
+  adopted_at: '2026-12-27T01:58:32.206247Z'
+sync:
+  protocol: 2
+  tools: []
+  paths: []
+  release_manifest_sha256: null
+validation: null
