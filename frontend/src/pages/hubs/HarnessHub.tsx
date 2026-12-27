@@ -31,7 +31,7 @@ const MESSAGES = defineMessages<{
       { title: "Pick a skill", detail: "from the catalog or an import" },
       { title: "Minimal vs minimal + skill", detail: "the skill is asked for" },
       { title: "Read the verdict", detail: "target cases and one general case" },
-      { title: "Promote it by hand", detail: ".github/skill-profiles.toml" }
+      { title: "Promote it by hand", detail: ".github/harness-levels.toml" }
     ],
     items: [
       {
@@ -86,7 +86,7 @@ const MESSAGES = defineMessages<{
       }
     ],
     levels: "The two levels",
-    levelsSource: "defined in .github/skill-profiles.toml",
+    levelsSource: "defined in .github/harness-levels.toml",
     skillsCount: (n) => `${n} skills`,
     hiddenInMinimal: (n) => `+ ${n} optional, hidden in minimal`,
     lastPrune: "Latest pruning verdict",
@@ -109,7 +109,7 @@ const MESSAGES = defineMessages<{
       { title: "Elegí una skill", detail: "del catálogo o importada" },
       { title: "Minimal vs minimal + skill", detail: "con uso exigido" },
       { title: "Leé el veredicto", detail: "casos objetivo y uno general" },
-      { title: "Promovela a mano", detail: ".github/skill-profiles.toml" }
+      { title: "Promovela a mano", detail: ".github/harness-levels.toml" }
     ],
     items: [
       {
@@ -164,7 +164,7 @@ const MESSAGES = defineMessages<{
       }
     ],
     levels: "Los dos niveles",
-    levelsSource: "definidos en .github/skill-profiles.toml",
+    levelsSource: "definidos en .github/harness-levels.toml",
     skillsCount: (n) => `${n} skills`,
     hiddenInMinimal: (n) => `+ ${n} opcionales, ocultas en minimal`,
     lastPrune: "Último veredicto de poda",

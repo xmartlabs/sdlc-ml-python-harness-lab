@@ -1,1 +1,1 @@
-../../../.github/skills-external/address_review/SKILL.md
+../../../.github/skills/address_review/SKILL.md

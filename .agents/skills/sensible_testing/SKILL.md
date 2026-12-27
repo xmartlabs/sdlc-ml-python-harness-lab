@@ -1,6 +1,20 @@
 ---
 name: sensible_testing
 description: "Design, review, and audit automated tests and benchmark graders for meaningful bug detection. Use when assessing test quality, adding regression coverage, finding missing failure cases, or evaluating whether existing tests justify their cost."
+summary: Judge whether tests and benchmark graders catch real defects, and strengthen the ones that do not
+family: quality-testing-debugging
+visibility: internal
+profile: core
+auto_trigger: true
+maturity: stable
+risk: writes-files
+small_model_path: false
+triggers:
+  - test quality
+  - audit the tests
+  - missing failure cases
+  - benchmark grader
+  - review the test suite
 ---
 
 # Sensible testing

@@ -16,7 +16,7 @@ arm measured nothing.
 The skill earns a place only if the treatment wins on the cases it targets
 without losing on a general one (ADR-0086: never trade success). Joining
 ``minimal`` is a stronger claim than an opt-in ``include``: every project
-carries it. Promotion stays a human action — edit `.github/skill-profiles.toml`.
+carries it. Promotion stays a human action — edit `.github/harness-levels.toml`.
 
 Usage:
     uv run python scripts/add_skill_trial.py --skill sensible_testing \\
@@ -50,7 +50,7 @@ from harness_lab_app.skill_trial import (  # noqa: E402
 from harness_lab_app.skills_catalog import known_skill_names  # noqa: E402
 from ml_python_base.skills_sync.profiles import (  # noqa: E402
     disabled_for,
-    load_profiles,
+    load_levels,
 )
 
 __all__ = ["design", "main"]
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     catalog = sorted(known_skill_names())
     if args.skill not in catalog:
         sys.exit(f"❌ '{args.skill}' is not a governed skill")
-    profiles = load_profiles(REPO_ROOT)
+    profiles = load_levels(REPO_ROOT)
     if args.profile not in profiles:
         sys.exit(f"❌ unknown profile '{args.profile}'")
     if len(args.cases) < 3:

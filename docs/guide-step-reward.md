@@ -200,7 +200,7 @@ a smaller harness ([ADR-0085](adr/0085-a-project-carries-a-skill-profile-not-the
 3. **Profile × model grid.** `make skill-profile-experiment MODELS="small large"
    CASES="…"` crosses `full` and `minimal` with each model (mode
    `harness_by_model`). Pick, per model, the smallest profile that is non-inferior
-   to `full`. Update `.github/skill-profiles.toml` from those verdicts.
+   to `full`. Update `.github/harness-levels.toml` from those verdicts.
 4. **Refine the survivors.** Stage a rewrite under its own name, for example
    `verify_changes-v2`, then run `make refine-skill SKILL=verify_changes
    CANDIDATE=verify_changes-v2 MODEL=… CASES="…" PROFILE=minimal`. A sharper

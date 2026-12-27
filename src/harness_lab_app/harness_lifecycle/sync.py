@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 DEFAULT_GOVERNANCE_PATHS: tuple[str, ...] = (
     ".github/skills",
     ".github/skills-external",
+    ".github/harness-levels.toml",
     ".github/agents",
     ".github/architecture.md",
     ".github/standards.md",

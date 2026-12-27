@@ -131,10 +131,15 @@ def existing_paths_at_ref(ref: str, paths: list[str]) -> list[str]:
 
 
 def reapply_rename(paths: list[str], pkg: str, dist: str) -> int:
-    """Re-apply this project's package rename to the pulled files."""
+    """Re-apply this project's package rename to the pulled files.
+
+    `git checkout <ref> -- <path>` also stages what it pulls, so the renamed files are
+    staged again: otherwise the index keeps the template's name, a plain `git commit`
+    records it, and a repeated sync never comes out clean.
+    """
     if pkg == OLD_PACKAGE and dist == OLD_DIST:
         return 0  # this repo IS the template content; nothing to rewrite
-    changed = 0
+    changed: list[str] = []
     for rel in paths:
         target = REPO_ROOT / rel
         files = [target] if target.is_file() else sorted(target.rglob("*"))
@@ -150,8 +155,10 @@ def reapply_rename(paths: list[str], pkg: str, dist: str) -> int:
             updated, replaced, _ = rewrite_text(text, pkg, dist)
             if replaced and updated != text:
                 f.write_text(updated, encoding="utf-8")
-                changed += 1
-    return changed
+                changed.append(str(f.relative_to(REPO_ROOT)))
+    if changed:
+        run(["git", "add", "--", *changed])
+    return len(changed)
 
 
 def regenerate(pkg: str, tool: str) -> None:
@@ -164,15 +171,24 @@ def regenerate(pkg: str, tool: str) -> None:
 
 
 def write_version_file(ref: str, sha: str, tool: str, paths: list[str]) -> None:
-    today = _dt.date.today().isoformat()
-    VERSION_FILE.write_text(
-        "# Last governance sync from the upstream template (make template-sync).\n"
-        f"ref: {ref}\n"
-        f"commit: {sha}\n"
-        f"date: {today}\n"
-        f"tool: {tool}\n"
-        "paths:\n" + "".join(f"  - {p}\n" for p in paths)
-    )
+    """Record what was synced. Repeating the same sync keeps the first date."""
+
+    def content(date: str) -> str:
+        return (
+            "# Last governance sync from the upstream template (make template-sync).\n"
+            f"ref: {ref}\n"
+            f"commit: {sha}\n"
+            f"date: {date}\n"
+            f"tool: {tool}\n"
+            "paths:\n" + "".join(f"  - {p}\n" for p in paths)
+        )
+
+    if VERSION_FILE.is_file():
+        current = VERSION_FILE.read_text()
+        recorded = [x[6:] for x in current.splitlines() if x.startswith("date: ")]
+        if recorded and current == content(recorded[0]):
+            return
+    VERSION_FILE.write_text(content(_dt.date.today().isoformat()))
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -256,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print("\n✅ Governance sync complete.")
     print(f"   Synced from: {ref} ({sha}) → recorded in .template-version")
-    print("   Review the changes:  git diff")
+    print("   Review the changes:  git diff HEAD")
     print("   Verify:              make check-sync && make check")
     print("   Then commit (ideally on a branch).")
     return 0

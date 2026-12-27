@@ -8,10 +8,13 @@ finish the job.
 Stdlib-only on purpose: this script must run on a fresh clone before any
 virtual environment or dev dependency exists (``python3 scripts/init_project.py``).
 
-Lines pointing at the upstream template repository
-(``git@github.com:...sdlc-ml-python-template.git`` or the former
-``...ml-python-base.git``) are never rewritten — the
-template-sync workflow (docs/template-sync.md) depends on them.
+Lines pointing at the upstream template repository (over SSH or HTTPS) are
+never rewritten — the template-sync workflow
+(docs/template-sync.md) depends on them.
+
+It also selects the project's **harness level** (ADR-0003): ``minimal`` by
+default, ``full`` on request. The level is written to ``harness.toml``; the
+skills outside it stay in ``.github/skills*/`` as optional add-ons.
 """
 
 from __future__ import annotations
@@ -22,16 +25,28 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 OLD_PACKAGE = "ml_python_base"
 OLD_DIST = "ml-python-base"
 
-# Lines that must keep pointing at the upstream template repo — under its
-# current name (sdlc-ml-python-template) and its former one (ml-python-base).
+# Preserve current and legacy upstream URLs, including customized HTTPS remotes,
+# and the bare `owner/name` slugs of the upstream repositories: they name the
+# template, not this project.
 UPSTREAM_URL_PATTERN = re.compile(
-    r"git@github\.com:\S*(?:ml-python-base|sdlc-ml-python-template)\.git"
+    r"(?:(?:git@github\.com:|https://github\.com/)\S*"
+    r"(?:ml-python-base|sdlc-ml-python-template)"
+    r"|(?<![\w./-])(?:marcosdh1987/ml-python-base|xmartlabs/sdlc-ml-python-template))"
+    r"(?:\.git)?(?=$|[^\w./-])"
 )
+
+# Harness levels (ADR-0003). Read with tomllib, not the engine: this script
+# runs before any environment exists, and the engine's package is renamed here.
+DEFAULT_LEVEL = "minimal"
+FULL_LEVEL = "full"
+LEVELS_FILE = Path(".github/harness-levels.toml")
+SELECTION_FILE = Path("harness.toml")
 
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 RESERVED_NAMES = frozenset({"src", "tests", "scripts", OLD_PACKAGE})
@@ -43,6 +58,7 @@ REWRITE_ALLOWLIST: tuple[str, ...] = (
     "pyproject.toml",
     "Makefile",
     "adapters/registry.toml",
+    "adapters/templates/skills_catalog.md.j2",
     "docs/harness-architecture.md",
     "docs/skills-management.md",
     "docs/template-sync.md",
@@ -55,14 +71,6 @@ REWRITE_GLOBS: tuple[str, ...] = (
     "src/**/*.py",
     "tests/**/*.py",
 )
-
-# The skill selection a new project starts from (ADR-0085). A fresh project
-# carries the smallest useful harness; it grows by editing harness.toml, never
-# by deleting skills — the governed sources stay complete so template syncs
-# keep applying cleanly.
-DEFAULT_PROFILE = "minimal"
-PROFILES_FILE = ".github/skill-profiles.toml"
-SELECTION_FILE = "harness.toml"
 
 # Never rewritten: these test the init mechanism itself and reference the
 # template's original package name on purpose.
@@ -198,62 +206,59 @@ def create_env_file(root: Path, dry_run: bool) -> None:
         shutil.copyfile(example, env_file)
 
 
-def check_skill_profile(root: Path, profile: str) -> bool:
-    """Whether a selection can be written; raise on an unknown profile.
+def check_level(root: Path, level: str) -> bool:
+    """Validate ``level`` before anything is written.
 
-    Called before anything is touched, so a typo never leaves a half-renamed
-    clone. False when the template predates profiles (no definitions file):
-    there is nothing to select from, and the project keeps the full catalog.
-    Stdlib-only like the rest of this script (tomllib).
+    Returns False when the clone has no level definitions (a template older
+    than levels): there is nothing to select and every skill is carried.
     """
-    import tomllib
-
-    definitions = root / PROFILES_FILE
-    if not definitions.is_file():
+    path = root / LEVELS_FILE
+    if not path.is_file():
+        if level not in (DEFAULT_LEVEL, FULL_LEVEL):
+            raise InitError(f"no {LEVELS_FILE} in this clone; cannot select '{level}'")
         return False
-    if profile == "full":
-        return True
-    declared = tomllib.loads(definitions.read_text(encoding="utf-8")).get("profile", {})
-    if profile not in declared:
-        known = ", ".join(sorted({"full", *declared}))
-        raise InitError(f"unknown skill profile {profile!r} (defined: {known})")
+    try:
+        declared = set(tomllib.loads(path.read_text(encoding="utf-8")).get("level", {}))
+    except tomllib.TOMLDecodeError as exc:
+        raise InitError(f"invalid {LEVELS_FILE}: {exc}") from exc
+    known = declared | {FULL_LEVEL}
+    if level not in known:
+        raise InitError(
+            f"unknown harness level '{level}'. Defined: {', '.join(sorted(known))}"
+        )
     return True
 
 
-def write_skill_selection(root: Path, profile: str, dry_run: bool) -> None:
-    """Write harness.toml selecting ``profile``; never overwrite an existing one.
-
-    The views are rebuilt afterwards by the ``make sync-skills`` that
-    ``make init`` chains.
-    """
-    selection = root / SELECTION_FILE
-    if selection.exists():
+def write_level_selection(root: Path, level: str, dry_run: bool) -> None:
+    """Write ``harness.toml`` selecting ``level``; never overwrite a project's own."""
+    path = root / SELECTION_FILE
+    if path.exists():
         print(f"  keep existing {SELECTION_FILE}")
         return
-    print(f"  write {SELECTION_FILE} (skill profile: {profile})")
-    if not dry_run:
-        selection.write_text(
-            "# Which governed skills this project carries (ADR-0085).\n"
-            "# Profiles are defined in .github/skill-profiles.toml. Skills outside the\n"
-            "# selection stay in .github/skills*/ but are not linked or listed for the\n"
-            "# agent. Change this file, then run `make sync-skills`.\n"
-            "[skills]\n"
-            f'profile = "{profile}"\n'
-            "include = []   # add skills on top of the profile\n"
-            "exclude = []   # drop skills the profile carries\n",
-            encoding="utf-8",
-        )
+    print(f"  select harness level '{level}' ({SELECTION_FILE})")
+    if dry_run:
+        return
+    path.write_text(
+        "# Which governed skills this project carries (ADR-0003).\n"
+        "# Levels are defined in .github/harness-levels.toml. Skills outside the\n"
+        "# selection stay in .github/skills*/ as optional add-ons: not linked into\n"
+        "# native views and not listed in adapters. Edit, then `make sync-skills`.\n"
+        "[skills]\n"
+        f'level = "{level}"\n'
+        "include = []   # optional skills to switch on\n"
+        "exclude = []   # level skills to switch off\n",
+        encoding="utf-8",
+    )
 
 
 def run(
-    name: str,
-    root: Path,
-    dry_run: bool,
-    force: bool,
-    profile: str = DEFAULT_PROFILE,
+    name: str, root: Path, dry_run: bool, force: bool, level: str = DEFAULT_LEVEL
 ) -> None:
     """Execute the full initialization flow."""
     validate_name(name)
+    # Before the git check and any write: a typo in LEVEL must not leave a
+    # half-renamed tree behind.
+    has_levels = check_level(root, level)
     dist_name = name.replace("_", "-")
     ensure_clean_git_tree(root, force)
     # Validate the rename precondition before touching anything.
@@ -261,7 +266,6 @@ def run(
         raise InitError(
             f"src/{OLD_PACKAGE} not found — this clone looks already initialized"
         )
-    select_profile = check_skill_profile(root, profile)
 
     mode = "DRY RUN — no files will be written" if dry_run else "applying changes"
     print(f"Initializing project {name!r} (dist: {dist_name!r}) — {mode}")
@@ -269,12 +273,11 @@ def run(
     rename_package_dir(root, name, dry_run)
     rewrite_references(root, name, dist_name, dry_run)
     create_env_file(root, dry_run)
-    if select_profile:
-        write_skill_selection(root, profile, dry_run)
-    else:
-        print(f"  skip {SELECTION_FILE} (no {PROFILES_FILE}: full skill catalog)")
+    if has_levels:
+        write_level_selection(root, level, dry_run)
     print("Done. Next steps (chained automatically by `make init`):")
-    print("  make install && make sync-skills && make template-remote-setup && make ci")
+    print("  make install && make format && make sync-skills")
+    print("  make template-remote-setup && make ci")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -294,10 +297,9 @@ def main(argv: list[str] | None = None) -> int:
         help="print every action without writing anything",
     )
     parser.add_argument(
-        "--profile",
-        default=DEFAULT_PROFILE,
-        help=f"skill profile the project starts with (default: {DEFAULT_PROFILE}; "
-        "'full' carries every skill)",
+        "--level",
+        default=DEFAULT_LEVEL,
+        help=f"harness level to carry (default: {DEFAULT_LEVEL}; or {FULL_LEVEL})",
     )
     parser.add_argument(
         "--force",
@@ -306,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        run(args.name, args.root.resolve(), args.dry_run, args.force, args.profile)
+        run(args.name, args.root.resolve(), args.dry_run, args.force, args.level)
     except InitError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

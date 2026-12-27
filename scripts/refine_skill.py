@@ -52,7 +52,7 @@ from harness_lab_app.skills_catalog import known_skill_names  # noqa: E402
 from ml_python_base.skills_sync.profiles import (  # noqa: E402
     FULL,
     disabled_for,
-    load_profiles,
+    load_levels,
 )
 
 __all__ = ["HARNESS_PROMPT", "design", "main"]
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     catalog = sorted(known_skill_names())
     if args.skill not in catalog:
         sys.exit(f"❌ '{args.skill}' is not a governed skill")
-    profiles = load_profiles(REPO_ROOT)
+    profiles = load_levels(REPO_ROOT)
     if args.profile not in profiles:
         sys.exit(f"❌ unknown profile '{args.profile}'")
     try:

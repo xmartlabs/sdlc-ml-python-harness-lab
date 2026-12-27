@@ -1,1 +1,1 @@
-../../../.github/skills-external/address_review/README.md
+../../../.github/skills/address_review/README.md

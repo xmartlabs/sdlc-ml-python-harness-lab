@@ -77,9 +77,11 @@ def _check_target(repo: Path, *, apply: bool) -> Path:
 
 
 def _resolve_skills(names: list[str] | None) -> list:
+    from ml_python_base.skills_sync.config import DEFAULT_REGISTRY_PATH, load_registry
     from ml_python_base.skills_sync.discovery import discover_skills
 
-    available = discover_skills(REPO_ROOT)
+    registry = load_registry(REPO_ROOT / DEFAULT_REGISTRY_PATH)
+    available = discover_skills(REPO_ROOT, registry=registry)
     if not names:
         return available
     by_name = {skill.name: skill for skill in available}

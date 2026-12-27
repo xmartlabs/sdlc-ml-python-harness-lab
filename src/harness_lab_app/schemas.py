@@ -361,7 +361,7 @@ class RunConfigCreate(BaseModel):
     # run (empty = full harness, the historical default arm).
     skills_disabled: list[str] = Field(default_factory=list)
     # Harness level (ADR-0085): "full" (default, every skill) or a profile from
-    # .github/skill-profiles.toml such as "minimal". Expanded into
+    # .github/harness-levels.toml such as "minimal". Expanded into
     # `skills_disabled` on validation, so the run records the exact list.
     skill_profile: str = ""
     # Staged/experimental skills (data/skills_staging/<name>/) to add for this

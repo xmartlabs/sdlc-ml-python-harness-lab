@@ -19,6 +19,7 @@ promoted files is a human step.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import re
 import shutil
@@ -300,14 +301,23 @@ class StagedSkillService:
         if not rows:
             raise StagedSkillError(f"'{name}' has no files to promote.")
         dest = self.external_dir / skill.name
-        dest.mkdir(parents=True, exist_ok=True)
+        if dest.exists():
+            # Not a governed skill (checked above), so not ours to overwrite or undo.
+            raise StagedSkillError(
+                f"{dest.relative_to(self.repo_root)} already exists."
+            )
+        dest.mkdir(parents=True)
         written: list[str] = []
-        for row in rows:
-            target = resolve_within(dest, row.path)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(_decode(row))
-            written.append(str(target.relative_to(self.repo_root)))
-        self._sync_skill_views()
+        try:
+            for row in rows:
+                target = resolve_within(dest, row.path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(_decode(row))
+                written.append(str(target.relative_to(self.repo_root)))
+            self._sync_skill_views()
+        except Exception:
+            self._undo_promotion(dest)
+            raise
         skill.status = "promoted"
         skill.updated_at = utc_now()
         self.session.add(skill)
@@ -323,6 +333,17 @@ class StagedSkillService:
         }
 
     # -- internals ----------------------------------------------------------
+
+    def _undo_promotion(self, dest: Path) -> None:
+        """Take a refused skill out of the governed catalog, and out of its views.
+
+        Left there, it fails every later sync. The lock and some views may already
+        name it, so they are rebuilt without it. If that fails too, the first error
+        is the one to report.
+        """
+        shutil.rmtree(dest, ignore_errors=True)
+        with contextlib.suppress(Exception):
+            self._sync_skill_views()
 
     def _assert_name_available(self, name: str, allow_existing: bool = False) -> None:
         if not _NAME_RE.match(name):

@@ -9,19 +9,20 @@ supported AI tool through the same flow.
 
 ```bash
 git clone <your-clone-of-the-template> my_project && cd my_project
-make init NAME=my_project              # starts with the `minimal` skill profile
-make init NAME=my_project PROFILE=full # or minimal (the default)
+make init NAME=my_project              # starts at the `minimal` harness level
+make init NAME=my_project LEVEL=full   # or minimal (the default)
 ```
 
 `make init` runs `scripts/init_project.py` and then chains:
 
 1. `make install` — recreates `.venv` and regenerates `uv.lock` under the new
    package name (the lock file is never text-rewritten).
-2. `make sync-skills` — rebuilds native skill/agent views and adapter regions,
+2. `make format` — a longer project name can break a line.
+3. `make sync-skills` — rebuilds native skill/agent views and adapter regions,
    proving the renamed sync engine (`python -m <name>.skills_sync`) resolves.
-3. `make template-remote-setup` — adds the `template` git remote so the
+4. `make template-remote-setup` — adds the `template` git remote so the
    project can keep receiving template updates (see `docs/template-sync.md`).
-4. `make ci` — read-only quality gate (`make check` + `make check-sync`).
+5. `make ci` — read-only quality gate (`make check` + `make check-sync`).
 
 Preview everything without writing a byte:
 
@@ -47,10 +48,10 @@ any virtual environment exists. Steps:
   (`git@github.com:...ml-python-base.git`): `TEMPLATE_REPO` in the `Makefile`
   and the example in `docs/template-sync.md` must keep pointing at the
   template or `make template-sync-merge` breaks.
-- Writes `harness.toml` selecting the skill profile (`--profile`, default
-  `minimal`) — see [Skill profiles](skills-management.md#skill-profiles). The
-  profile is validated before anything is renamed; an existing `harness.toml`
-  is kept; a template without `.github/skill-profiles.toml` skips this step and
+- Writes `harness.toml` selecting the harness level (`--level`, default
+  `minimal`) — see [Harness levels](skills-management.md#harness-levels). The
+  level is validated before anything is renamed; an existing `harness.toml`
+  is kept; a template without `.github/harness-levels.toml` skips this step and
   keeps the full catalog.
 - Creates `.env` from `.env.example` if absent. Review it afterwards — model
   endpoints default to localhost and are machine-specific. `.env` is
